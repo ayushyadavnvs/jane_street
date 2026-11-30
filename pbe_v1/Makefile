@@ -361,6 +361,16 @@ timing:
 	@grep -o 'Delay = *[0-9.]* ps' synth/timing.log | tail -1
 	@grep -o 'Start-point = .*' synth/timing.log | tail -1
 
+# The FPGA prototype and the host library (D129): infrastructure around the chip, not in
+# `make test`. test-fpga: lint, the FPGA SRAM model against IHP's, chip benches on it (fpga/);
+# test-host: the pbe library and its examples against the RTL, and under MicroPython (host/).
+.PHONY: test-fpga test-host
+test-fpga:
+	$(MAKE) -C ../fpga test
+
+test-host:
+	$(MAKE) -C ../host test
+
 # Verification only (the golden model, sigrok decoding and bus models live in
 # ../verify/golden-model; formal, vectors, coverage, stress and mutation in ../verify, D64).
 # Install golden-model/differential/requirements.txt into a virtual environment.

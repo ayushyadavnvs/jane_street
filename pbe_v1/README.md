@@ -20,7 +20,7 @@ and read 8 bidirectional pins. UART, SPI, I2C and others are programs loaded at 
 | `programs/*.pbe` | UART TX, UART RX, SPI controller and peripheral, I2C controller (with SMBus PEC) and target, 1-Wire controller, Modbus RTU master, WS2812 LEDs, USB low-speed device, CAN 2.0A node (`can_node.pbe`), JTAG controller (`jtag.pbe`), SWD host (`swd.pbe`), PS/2 host (`ps2_host.pbe`), 24-bit GPIO expander (`gpio_expander.pbe`), logic analyser (`la_capture.pbe`) and waveform generator (`wavegen.pbe`), quad SPI controller (`qspi_flash.pbe`), HDLC transmitter and receiver (`hdlc_tx.pbe`, `hdlc_rx.pbe`), 10BASE-T Ethernet transmitter and receiver (`eth_tx.pbe`, `eth_rx.pbe`), UART <-> I2C bridge (`bridge_uart.pbe` + `bridge_i2c.pbe`, over the engine-to-engine link) |
 | `test/tb_pbe.sv` | End-to-end testbench, drives only the chip's pins (waveforms: `vvp sim.vvp +vcd`) |
 | `test/tb_proto.sv` | Second end-to-end testbench: WS2812, SPI peripheral, I2C target |
-| `test/tb_usb.sv` | USB: a host model enumerates the device; a firmware model on the host port |
+| `test/tb_usb.sv` | USB: a host model enumerates the device; a firmware model on the host port. The host model's tasks are in `test/usb_host_model.svh` (shared with the FPGA prototype's simulation, D121) |
 | `test/tb_debug.sv` | JTAG and SWD against `jtag_tap.sv` (IEEE 1149.1 TAP) and `swd_dp.sv` (ADIv5 SW-DP), alone and at once, fastest and slowest clock |
 | `test/tb_ps2.sv` | PS/2 host against `ps2_dev.sv` (a keyboard written from the protocol description) (D84) |
 | `test/tb_gpio.sv` | 24-bit GPIO expander against `hc_chain.sv` (74HC595 and 74HC165 models, 3 deep) (D85) |

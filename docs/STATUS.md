@@ -2,7 +2,7 @@
 
 The starting point for anyone (person or AI session) picking up the work. Read `CLAUDE.md` first,
 then this file. Details live in `docs/DESIGN_DECISIONS.md` (the why), `docs/BUG_LOG.md` (every bug)
-and `verify/golden-model/REPORT.md` (the verification record). Last updated 2026-11-14.
+and `verify/golden-model/REPORT.md` (the verification record). Last updated 2026-11-30.
 
 ## The project
 
@@ -52,6 +52,7 @@ and `verify/golden-model/REPORT.md` (the verification record). Last updated 2026
 | `feature/bridge` | d5e4461 | **Merged into `main`** after its GDS run and gl_regression passed. |
 | `verify/ethernet-download` | d37d0de | Only a transport copy of the verification bundle. **Can be deleted** (owner to confirm). |
 | `learn/notes` | 709b06a | The owner's learning notes from the tutor session. Not for merging. |
+| `feature/fpga` | (this change) | FPGA prototype (`fpga/`) and host software (`host/`), D117-D129, BUG-188-196. No change to `src/`. Waiting for the owner's review and the first Vivado build. |
 
 Nothing is waiting to be merged.
 
@@ -67,8 +68,12 @@ Nothing is waiting to be merged.
 - **Coverage:** the 4 unhit RTL lines (the host clearing CAN status bits 5–7 and an unused register
   address) are now covered (D104). Branch/expression/toggle misses still need a review pass before
   the freeze.
-- **Not yet done:** FPGA prototype with real devices; the final
-  submission package.
+- **FPGA prototype and host software** (branch `feature/fpga`, D117-D129): written and checked
+  in simulation (lint, the SRAM model against IHP's, the chip's benches on it, 16 cocotb tests
+  of the library and examples against the RTL, the RP2350 module under MicroPython, a Yosys
+  resource estimate). Not yet built with Vivado (timing at 60 MHz unknown) or run on a board:
+  `fpga/README.md` is the bring-up plan.
+- **Not yet done:** the FPGA bring-up with real devices; the final submission package.
 
 ## Plan, in order (one background session at a time)
 
@@ -83,15 +88,18 @@ Nothing is waiting to be merged.
 4. Check the 49 max-slew and 11 max-cap warnings of the last GDS run (which nets, and whether
    they cost timing margin).
 5. Demos: live protocol monitor and fault injection (programs).
-6. FPGA prototype on the KV260 (Kria-PYNQ, Python host library, real devices), including an
-   Ethernet demo (RJ45 jack with magnetics, a fast comparator, Wireshark on a PC).
+6. FPGA prototype on the KV260 and ZedBoard: written (`feature/fpga`, `fpga/README.md`); next
+   the owner's Vivado build (`fpga/build.sh kv260`), then the bring-up order in
+   `fpga/README.md` (UART, SPI flash, I2C, 1-Wire, USB on the KV260's hub, CAN, Ethernet).
 7. RTL freeze (about 3 January), final verification pass, final GDS + gate-level runs, the
    submission package (datasheet, verification evidence, demo videos, GitHub Pages site).
 
 ## Waiting on the owner
 
 - Whether to make the ISA upgrades (item 3 of the plan).
-- The UltraScale+ board model, and whether Kria-PYNQ on the KV260 is OK.
+- The UltraScale+ board model (a new `bd_<board>` proc, top and XDC: `fpga/vivado/build.tcl`).
+  PYNQ is not needed (the library maps `/dev/mem` or UIO itself).
+- The KV260 Pmod's connector numbering (`host/examples/pin_finder.py`, bring-up step 0).
 - Ethernet demo parts: RJ45 jack with integrated magnetics (e.g. HR911105A), a fast comparator
   (e.g. TLV3501).
 - Reply from Jane Street on how supporting material (docs, verification reports, videos) is

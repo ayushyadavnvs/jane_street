@@ -30,3 +30,26 @@ jobs:
         run: python -m pip install -r verify/golden-model/differential/requirements.txt
       - name: Run the test suite
         run: cd pbe_v1 && make test
+  fpga-host:
+    # The FPGA prototype (fpga/) and the host library (host/), D129: lint of the fabric design,
+    # the FPGA SRAM model against IHP's, the chip's benches on it, the library and examples
+    # against the RTL (cocotb), the RP2350 module under MicroPython, Yosys synth_xilinx.
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+      - name: Install iverilog, verilator, yosys and micropython
+        shell: bash
+        run: sudo apt-get update && sudo apt-get install -y iverilog verilator yosys micropython
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Install cocotb
+        run: python -m pip install -r verify/golden-model/differential/requirements.txt
+      - name: FPGA checks (lint, SRAM model, chip benches on it)
+        run: make -C fpga test
+      - name: Host library tests (RTL through the sim backend, MicroPython)
+        run: make -C host test
+      - name: Yosys synth_xilinx (resource estimate)
+        run: make -C fpga synth

@@ -7,8 +7,10 @@ Entry for the Jane Street protocol emulator ASIC competition (Tiny Tapeout, IHP 
 |---|---|
 | `src/` | The RTL (SystemVerilog) and the Tiny Tapeout flow configuration `config.json`; `pbe_v1/src` links here |
 | `info.yaml`, `docs/info.md`, `test/` | Tiny Tapeout project description, datasheet page, and the cocotb test that also runs on the gate-level netlist |
-| `.github/workflows/` | `gds` (Tiny Tapeout flow: LibreLane place and route for IHP CMOS5L, precheck, gate-level test), `test` (cocotb), `docs`, `pages` (the website), `regression` (`pbe_v1` `make test`, a Verilator lint and `make test-verilator`) |
+| `.github/workflows/` | `gds` (Tiny Tapeout flow: LibreLane place and route for IHP CMOS5L, precheck, gate-level test), `test` (cocotb), `docs`, `pages` (the website), `regression` (`pbe_v1` `make test`, a Verilator lint and `make test-verilator`; and the FPGA and host tests) |
 | `pbe_v1/` | Programmable Bit Engine: two engines with CRC (up to 32 bits), parity, timeout and line-coder (NRZ, NRZI, Manchester) hardware, the protocol programs (see Protocols below), the testbenches and the assembler |
+| `fpga/` | FPGA prototype (D117-D129): the chip unchanged in a Kria KV260 or ZedBoard with `pbe_axi_host` (AXI4-Lite → the host port), Vivado scripts, pin maps, and the bring-up and test plan with real devices (`fpga/README.md`) |
+| `host/` | Host software: the `pbe` Python library (zynq and simulation backends), the RP2350 demo board's MicroPython module, examples for each protocol, and their tests against the RTL (`make -C host test`) |
 | `diagrams/pbe-diagrams.html` | Block diagrams and instruction format (open in a browser) |
 | `site/` | The project website (D105): `site/build.py` builds it from this repository and the latest GDS run; the `pages` workflow publishes it to GitHub Pages with the 3D layout viewer |
 | `verify/` | Independent verification (D63, D64): the golden model, differential, sigrok and bus-model checks (`verify/golden-model/`, with the reports and evidence), formal properties, reference vectors, coverage, stress and mutation testing; run from `pbe_v1/` with `make` |
