@@ -4485,3 +4485,27 @@ fails. Unknown mismatches remain FAIL. Stock external code and RTL are unchanged
 - **Test:** `fpga/build.sh kv260` (Vivado 2022.2, the owner's PC): before, the build stopped at
   `validate_bd_design` with BD 41-238; after: to be confirmed by the owner's rerun (not
   runnable in CI, which has no Vivado).
+
+## BUG-198 — KV260 build: the MMCM's 60 MHz was 60.011954 MHz, and the ports were declared at exactly 60 MHz (FPGA build script)
+
+- **Where:** `fpga/vivado/bd.tcl` (`bd_kv260`, `make_bd`); found by the owner's second Vivado 2022.2
+  build, right after BUG-197's fix let the clock wizard take the PS clock's real 99.999001 MHz.
+- **Cause:** two. (1) `bd_common` declares the `clk60` port and the `M_AXI` interface at
+  `FREQ_HZ` 60000000, but an MMCM's output is only approximately 60 MHz, and the block design
+  needs the same value on every pin of a clock net: `ERROR: [BD 41-237] Bus Interface property
+  FREQ_HZ does not match between /M_AXI(60000000) and /axi_sc/M00_AXI(60011954)` and `[BD 41-238]
+  ... /clk60(60000000) and /clk60_gen/clk_out1(60011954)`. (2) The wizard's own divider from
+  99.999001 MHz gave 60.011954 MHz, +199 ppm: outside 10BASE-T's +-100 ppm, although
+  x12 / 20 gives 59.99940 MHz (-10 ppm).
+- **Before:** `make_bd` validated once with the ports at a typed 60000000; `bd_kv260` left the
+  MMCM's dividers to the wizard.
+- **After:** `bd_kv260` overrides the MMCM to DIVCLK 1, CLKFBOUT_MULT 12, CLKOUT0_DIVIDE 20
+  (VCO 1199.99 MHz), falling back to the wizard's choice with a warning if this Vivado refuses
+  the override. `make_bd` validates once inside `catch` (which propagates the MMCM's real
+  output), copies `clk60_gen/clk_out1`'s `FREQ_HZ` onto the `clk60` port and `M_AXI`, prints the
+  frequency and its ppm from 60 MHz (a warning beyond 100 ppm), and validates again.
+  `pbe_axi_host`'s `CLK_HZ` register still reports the nominal 60,000,000 (10 ppm makes no
+  difference to the dividers the library computes).
+- **Test:** `fpga/build.sh kv260` (Vivado 2022.2, the owner's PC): before, `validate_bd_design`
+  failed with BD 41-237/41-238; after: to be confirmed by the owner's rerun, which must print
+  `PBE clock: 59999400 Hz (-10.0 ppm ...)` or close to it (not runnable in CI, no Vivado).

@@ -77,6 +77,15 @@ proc bd_kv260 {} {
     [get_bd_intf_pins ps/M_AXI_HPM0_LPD] [get_bd_pins ps/maxihpm0_lpd_aclk] [get_bd_pins ps/pl_ps_irq0]
   assign_bd_address -offset 0x80000000 -range 0x00001000 \
     -target_address_space [get_bd_addr_spaces ps/Data] [get_bd_addr_segs M_AXI/Reg] -force
+  # pl_clk0 is 99.999001 MHz; the wizard's own choice from it was 60.011954 MHz (+199 ppm, outside
+  # 10BASE-T's +-100 ppm). x12 / 20 gives 59.99940 MHz (-10 ppm; VCO 1199.99 MHz, inside the
+  # MMCM's 800-1600 MHz). If this Vivado's clk_wiz refuses the override, keep its choice and warn
+  # (make_bd prints the frequency it ends up with). BUG-198.
+  if {[catch {set_property -dict [list CONFIG.OVERRIDE_MMCM {true} CONFIG.MMCM_DIVCLK_DIVIDE {1} \
+        CONFIG.MMCM_CLKFBOUT_MULT_F {12.000} CONFIG.MMCM_CLKOUT0_DIVIDE_F {20.000}] \
+        [get_bd_cells clk60_gen]} msg]} {
+    puts "WARNING: could not set the MMCM to x12/20 ($msg); keeping clk_wiz's choice"
+  }
 }
 
 proc bd_zedboard {} {
@@ -100,6 +109,21 @@ proc bd_zedboard {} {
 proc make_bd {board} {
   create_bd_design pbe_bd
   bd_$board
+  # The 60 MHz the MMCM makes is only approximately 60 MHz (it depends on the input and the
+  # divider), and the block design requires the exact same FREQ_HZ on every pin of a clock net:
+  # a first validation propagates the MMCM's real output, which is then written onto the clk60
+  # and M_AXI ports, and the design is validated again (BUG-198).
+  if {[catch {validate_bd_design} msg]} {
+    puts "NOTE: first validation: propagating the MMCM's real output frequency ($msg)"
+  }
+  set f [get_property CONFIG.FREQ_HZ [get_bd_pins clk60_gen/clk_out1]]
+  set_property CONFIG.FREQ_HZ $f [get_bd_ports clk60]
+  set_property CONFIG.FREQ_HZ $f [get_bd_intf_ports M_AXI]
+  set ppm [expr {($f - 60000000.0) / 60.0}]
+  puts [format "PBE clock: %d Hz (%+.1f ppm from 60 MHz)" $f $ppm]
+  if {abs($ppm) > 100.0} {
+    puts "WARNING: the clock is more than 100 ppm from 60 MHz: 10BASE-T is out of its tolerance"
+  }
   validate_bd_design
   save_bd_design
 }
