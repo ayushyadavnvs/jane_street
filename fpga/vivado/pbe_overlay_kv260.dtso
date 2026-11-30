@@ -1,0 +1,32 @@
+// Device-tree overlay for the KV260 (D125): load the bitstream, give the fabric pl_clk0 at
+// 100 MHz, and bind pbe_axi_host (0x8000_0000, M_AXI_HPM0_LPD) to generic-uio with its
+// interrupt (pl_ps_irq0[0] = GIC SPI 89, level high). A hand-written equivalent of what
+// `createdts` (PetaLinux / xsct) generates from fpga/build/kv260/pbe_kv260.xsa; if they differ,
+// use the generated one. Compile: dtc -@ -I dts -O dtb -o pbe_kv260.dtbo pbe_overlay_kv260.dtso
+// For xmutil/dfx-mgr: /lib/firmware/xilinx/pbe/{pbe_kv260.bin, pbe_kv260.dtbo, shell.json}.
+/dts-v1/;
+/plugin/;
+
+&fpga_full {
+	firmware-name = "pbe_kv260.bin";
+	resets = <&zynqmp_reset 116>;
+};
+
+&amba {
+	clocking0: clocking0 {
+		#clock-cells = <0>;
+		assigned-clock-rates = <100000000>;
+		assigned-clocks = <&zynqmp_clk 71>;   /* PL0_REF */
+		clock-output-names = "fabric_clk";
+		clocks = <&zynqmp_clk 71>;
+		compatible = "xlnx,fclk";
+	};
+
+	pbe_axi_host@80000000 {
+		compatible = "generic-uio";
+		reg = <0x0 0x80000000 0x0 0x1000>;
+		interrupt-parent = <&gic>;
+		interrupts = <0 89 4>;
+		linux,uio-name = "pbe_axi_host";
+	};
+};

@@ -4328,3 +4328,138 @@ fails. Unknown mismatches remain FAIL. Stock external code and RTL are unchanged
   ```
 - **Test:** `tb_rates`: before, `read 00, expected 01` and `FAIL: I2C standard mode` (and fast
   mode); after, `PASS: UART and I2C rates`.
+
+## BUG-188 — pbe_axi_host: a FLOW burst split for a drain lost its remaining byte counts (FPGA infrastructure)
+
+- **Where:** `fpga/rtl/pbe_axi_host.sv` (D124), found while writing it, before any commit.
+- **Cause:** when a FLOW burst waits on a full TX FIFO and a drain is wanted, the sequencer
+  ends the burst, runs the drain, then resumes the burst. The drain's own transaction reused
+  `w_left`/`r_left`, so the resumed burst started with the drain's counts (1 byte) instead of
+  the burst's remaining ones.
+- **Before:** (resume) `w_left <= w_left + 1'b1;  // the command byte again`
+- **After:** the counts saved at the split and restored at the resume:
+  ```systemverilog
+  if (split) begin sw_resume <= 1'b1; sw_w_rem <= w_left; sw_r_rem <= r_left; ...
+  ...
+  w_left <= sw_w_rem + 1'b1;  // the command byte again
+  r_left <= sw_r_rem;
+  ```
+- **Test:** `host/tests/test_basic.py::drain` (200 bytes through the UART loopback in one FLOW
+  burst while draining): before, `AssertionError: 17 bytes` (the trace, `PBE_AXI_TRACE=1`, showed
+  `software w 1 r 0 (resumed)`); after, `drain: 200 bytes in 200 bursts`, PASS.
+
+## BUG-189 — pbe library: reading an engine's settings burst through the FIFO data register (host library)
+
+- **Where:** `host/pbe/chip.py`, `Engine.settings()` and `Pbe.lost_state()`, found in review
+  before any commit.
+- **Cause:** a burst read from 0x10 (or 0x20) for 16 bytes reaches +6, the FIFO data register,
+  which streams: the address stops there, so the rest of the burst popped (or read the unknown
+  head of) the RX FIFO instead of reading +8..+F.
+- **Before:** `b = c.read(R.eng(e, 0), 16)` (and `for base in (0x03, 0x10, 0x20, 0x30, 0x40):
+  n = 1 if base == 0x03 else 16`)
+- **After:** two bursts around +6: `b = c.read(R.eng(e, 0), 6) + b"\0\0" + c.read(R.eng(e, 8), 8)`
+  (and `(0x10, 6), (0x18, 8), (0x20, 6), (0x28, 8)` in `lost_state`).
+- **Test:** `host/tests/test_basic.py::registers` now checks `flag_base`, `timeout`, `line_cfg`,
+  `crc_cfg` and `sync` from `settings()` with a byte waiting in the TX FIFO: with the old line,
+  `AssertionError: {'clkdiv': 23205, 'pin_base': 7, ...}` (FAIL); after, PASS.
+
+## BUG-190 — sim backend: an unknown bit on MISO made a register read raise (test tool)
+
+- **Where:** `host/pbe/backends/sim.py`, `SimMmio._access`.
+- **Cause:** the chip may send an empty FIFO's unknown head (pbe_v1/README.md allows it); in
+  Icarus that is X on `uo_out[0]`, which `pbe_axi_host`'s STATUS register shows, and
+  `int(LogicArray)` raised `ValueError: ... contains non-0/1 values` in a poll.
+- **Before:** `return int(d.rsp_data.value)`
+- **After:** unknown bits read as 0 (hardware would give some value) and are counted in
+  `unknown_reads`, which tests can check: `if not v.is_resolvable: self.unknown_reads += 1; return
+  int(str(v).replace("X", "0")..., 2)`.
+- **Test:** `host/tests/test_basic.py::long_and_slow`: before, `ValueError: register 10 read
+  ...0000000X00101101`; after, PASS (its long read now uses PM_DATA, which reads 0, and asserts
+  `unknown_reads == 0`).
+
+## BUG-191 — CAN example: the RX record's fields read as left-justified (example)
+
+- **Where:** `host/examples/can.py`, `parse_records`.
+- **Cause:** the TX FIFO takes the frame's fields left-justified (`[(ID & 15) << 4]`,
+  `[DLC[2:0] << 5]`), but the RX records hold the received units right-justified
+  (`[ID[3:0]]`, `[DLC[2:0]]`, tb_can's `parse`); the parser used the TX layout.
+- **Before:** `dlc = ((b2 & 1) << 3) | (buf[i + 3] >> 5)`, `can_id = (r[0] << 4) | (r[1] >> 4)`
+- **After:** `dlc = ((b2 & 1) << 3) | (buf[i + 3] & 7)`, `can_id = ((r[0] & 0x7F) << 4) | (r[1] & 0x0F)`
+- **Test:** `host/tests/test_examples.py::can_two_nodes`: before, records `(288, ...)` for ID
+  0x123 (FAIL); after, both nodes' three records as sent, PASS.
+
+## BUG-192 — CAN example: records not read while sending, and read before they were whole (example)
+
+- **Where:** `host/examples/can.py`, `CanNode.send` and `receive`.
+- **Cause:** (1) `send` waited for FLAG0 without reading the RX FIFO: every attempt (an error
+  too) leaves a record, so the 16-byte FIFO filled and the node stopped retrying (TEC stuck at
+  24); (2) records were read whenever bytes were there, so a read could take a record still
+  arriving, and the parse split records wrongly. can_node.pbe's rule is one read per IRQ.
+- **Before:** `self.chip.port.sleep(50e-6)` in the wait loop; `receive` read `recv_available()`
+  at any time.
+- **After:** the wait loop collects records (`self.inbox += self._collect()`) and waits on the
+  IRQ; `_collect` reads only when the engine's IRQ is pending (clear it, RX_COUNT, that many
+  bytes), and `parse_read` treats a read that is not whole records as one record cut short.
+- **Test:** `host/tests/test_examples.py::can_no_ack` (node A alone, no ACK): before,
+  `TEC 24 REC 0 error-active` and statuses `0x5`, `0x55` (record bytes taken for statuses);
+  after, `TEC 128 error-passive`, every record's status `0x12` (error), PASS.
+
+## BUG-193 — pbe_axi_host: FLOW's settle time too long for 10BASE-T in full duplex (FPGA infrastructure)
+
+- **Where:** `fpga/rtl/pbe_axi_host.sv` (D124).
+- **Cause:** FLOW waited 8 clocks with the TX-full pin low before each data byte. With
+  Ethernet TX and RX at once (a frame received while the next is sent), 16 bytes each way must
+  fit in 12.8 µs (768 clocks); with 8 clocks per byte the drain came too late and the receiver
+  overran (status 0x18: a byte lost, the FIFO full).
+- **Before:** `... && (flow_ok < 4'd8);`
+- **After:** `... && (flow_ok < 4'd4);` (the pin follows the previous byte's last SCK edge by
+  about 6 clocks; S_FETCH starts SCK_DIV ≥ 4 clocks after that edge, so 4 + 4 covers it).
+- **Test:** `host/tests/test_examples.py::ethernet_loopback`: before, `AssertionError: status 18`;
+  after, 3 frames with good FCS, ARP and ping answered, PASS. `test_basic::flow_control` (64
+  bytes, none lost with FLOW, 19 without) passes with both values.
+
+## BUG-194 — host test harness: cocotb details (test tool)
+
+- **Where:** `host/pbe/backends/sim.py`, `host/tests/*.py`, while bringing the tests up.
+- **Causes and fixes:**
+  - `wait_reset` read `resetn` as an int at time 0, when it is X: `ValueError: Cannot convert
+    Logic('X') to int`. Now `while str(dut.resetn.value) != "1"`.
+  - The simulator keeps running between cocotb tests, so the chip kept the previous test's quad
+    mode while a new port started in single mode (`reload_after_reset` failed after
+    `quad_mode`). `sim.open()` now resets the chip first (`chip.reset(forget=True)`).
+  - `get_signal` awaited `ReadOnly()` after an access that ended in ReadOnly: `RuntimeError:
+    Attempted illegal transition: awaiting ReadOnly in ReadOnly phase`. It reads without awaiting.
+  - The UART monitor's `Timer(1085.07 ns)` is not a whole number of picoseconds: `ValueError:
+    Unable to accurately represent`. `round_mode="round"`.
+  - `test_rp2350`'s pins set `ext_ui` in the ReadOnly phase (`RuntimeError: Attempting
+    settings a value during the ReadOnly phase`): they now change at a falling clock edge, as
+    tb_host does (BUG-102).
+  - `test_rp2350` reset the chip through `AxiHostPort.chip_reset`, which rewrote CTRL without
+    the EXT_HOST bit and gave the host port back to the sequencer: reload's writes went
+    nowhere (`HOSTCFG did not read back`; CLKDIV read 0). `AxiHostPort.set_ext_host()` keeps
+    the bit in the port's CTRL copy.
+- **Test:** each named test failed with the error quoted and passes now (`make -C host test`).
+
+## BUG-195 — upy_smoke's fake chip moved MISO before the host sampled it (test)
+
+- **Where:** `host/tests/upy_smoke.py`, `FakeChipPins`.
+- **Cause:** the fake processed a rising SCK edge (completing a byte and loading the next one
+  to send) before `BitBangPort` read MISO for that edge; the real chip reacts 2-3 clocks after
+  the edge, so the host samples the old value. Reads in quad mode returned 0.
+- **Before:** `read_uo()` returned the shifter's current top bits.
+- **After:** the output is latched at the rising edge before the edge is processed
+  (`self.sampled = self._out()`), and `read_uo()` returns it while SCK is high.
+- **Test:** `upy_smoke.py`: before, `PbeError: quad mode: HOSTCFG did not read back`; after,
+  `registers, load, quad, lost_state, reload, recover: PASS` under CPython and MicroPython 1.22.
+
+## BUG-196 — zynq backend: its own `open()` shadowed the builtin that finds the UIO device (host library)
+
+- **Where:** `host/pbe/backends/zynq.py`, `find_uio`, found in review before any commit.
+- **Cause:** the module defines `open(base, uio, sck_div)` (as `pbe.connect` calls it), so
+  `find_uio`'s `open(os.path.join(base, d, "name"))` called that function instead of the builtin:
+  it tried `/dev/mem`, the exception was swallowed and no UIO device was ever found.
+- **Before:** `with open(os.path.join(base, d, "name")) as f:`
+- **After:** `with io.open(os.path.join(base, d, "name")) as f:` (and the sysfs directory is a
+  parameter, for the test).
+- **Test:** `host/tests/test_zynq.py::test_find_uio` (a fake sysfs with `uio3` named
+  `pbe_axi_host`): before, `AssertionError: None != '/dev/uio3'`; after, OK.

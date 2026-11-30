@@ -3840,3 +3840,249 @@ and 10 clocks per bit to separate the chip from the testbench.
 - Low speed is what the competition asks for ("stretch goals are low-speed USB and 10 Mbit
   Ethernet"); the next USB step is a real host (Linux on the KV260) enumerating the low-speed
   device.
+
+## D117. FPGA prototype: the chip unchanged, one 60 MHz clock domain, a board-independent core
+
+**Decision.** The FPGA prototype (`fpga/`) runs `tt_um_ayushyadavnvs_pbe` from `src/` without
+any change. `fpga/rtl/pbe_fpga_core.sv` holds everything that is not board-specific: the chip,
+`pbe_axi_host` (D119) driving its host port, and a reset synchronizer. A board is a thin top
+(`fpga/boards/<board>/pbe_top_<board>.sv`: the block design's wrapper, the I/O buffers), an XDC
+and a `proc bd_<board>` in `fpga/vivado/bd.tcl`. Everything runs on one 60 MHz clock made by an
+MMCM: the processor's AXI port, the interconnect, `pbe_axi_host` and the chip, so nothing
+crosses a clock domain. The chip's `rst_n` is asserted at once and released two clocks after
+both the processor system's reset and `pbe_axi_host`'s CHIP_RESET bit are off. `ena` = 1.
+
+- **KV260:** the MMCM's input is the PS's `pl_clk0` (100 MHz).
+- **ZedBoard:** the MMCM's input is the board's own 100 MHz oscillator (GCLK, Y9), not the PS's
+  FCLK_CLK0: a Linux image built for another design may boot with FCLK0 at another frequency or
+  off, and the prototype should not depend on it. (The KV260 has no PL oscillator.)
+
+**Alternatives.**
+- The AXI side at the PS clock (100 MHz) and the chip at 60 MHz, with a clock-domain crossing in
+  `pbe_axi_host`: more logic and a CDC to verify, for nothing: 60 MHz AXI-Lite is ample for a
+  peripheral that moves at most a few MB/s.
+- The chip at a lower clock for easier timing: the programs' settings (D92) and the protocol
+  timings assume 60 MHz; the prototype must run the real numbers.
+- Driving the host port from Linux through AXI GPIO (bit-banging): too slow for Ethernet and for
+  USB's firmware deadlines, and not how the chip will be used.
+
+## D118. The SRAM macro on the FPGA: a block-RAM model with the macro's name and read timing
+
+**Decision.** `fpga/rtl/fpga_sram_256x16.v` is a module named `RM_IHPSG13_1P_256x16_c2_bm_bist`
+with the macro's ports, so the FPGA compiles `src/pbe_pmem_sram.sv` unchanged. It is a
+single-port block RAM in NO_CHANGE mode with byte write enables (UG901's template): a read
+(`A_MEN & A_REN & !A_WEN`) puts the word on `A_DOUT` after the clock edge, and `A_DOUT` holds in
+every other clock, writes included, as in IHP's behavioural core. Restrictions, outside what
+the chip does and checked by `$fatal` in simulation: `A_BM` in whole bytes (the chip writes
+0xFF00 or 0x00FF), no write with `A_REN` = 1 (the chip ties `A_REN = !A_WEN`), the BIST port off.
+
+**Checks.** `fpga/sim/tb_sram_equiv.sv` compares it with IHP's behavioural core clock by clock
+(200,000 random clocks, three seeds: reads, writes, idle clocks, the memory disabled, byte masks,
+collisions on few addresses): no mismatch; a read-first mutation of the model is caught. And
+`make -C fpga test-chip` runs the chip's own `tb_fetch`, `tb_page`, `tb_usb`, `tb_pbe` and
+`tb_quad` with the FPGA model in place of IHP's: all pass (instruction fetch timing, PAGE, the
+refetch after host writes, USB, the protocols, the quad port). Yosys maps each to one RAMB18.
+
+**Alternatives.** Xilinx's XPM_MEMORY (vendor-only, not simulatable with Icarus, so the model
+could not be checked against IHP's); distributed RAM with an asynchronous read and a register
+(the same timing, more LUTs); keeping IHP's model with `FUNCTIONAL` (behavioural, with an
+`initial`/`$stop` check: not meant for synthesis).
+
+## D119. `pbe_axi_host`: SPI transactions from AXI4-Lite, sequenced in the fabric
+
+**Decision.** A small AXI4-Lite peripheral (`fpga/rtl/pbe_axi_host.sv`, registers in its header
+and in `fpga/README.md`) does the chip's host transactions: software writes a transaction's bytes
+into a 2 KB TX FIFO and XFER = {R, W} (W bytes written, the command first, then R bytes read with
+0x00 sent); the sequencer drives SCK, CS_n and MOSI or D0..D3 into `ui_in[5:0]` and samples
+`uo_out[0]` or `uo_out[3:0]` at each rising SCK edge, exactly as `tb_host.svh` does; read bytes go
+to a 2 KB RX FIFO. SCK's half period is SCK_DIV clocks (≥ 4: the chip needs SCK ≤ clk / 8;
+7.5 MHz at 60 MHz, and any slower rate, e.g. to imitate the RP2350). If the TX FIFO runs empty
+or the RX FIFO is full the sequencer waits with SCK low, which the chip's static port allows, so
+transactions of any length stream. Also: CHIP_RESET, the 8-pulse quad recovery, the chip's IRQ
+(uo_out[1] held while CS_n is low, since it is Q1 in quad mode) and a transaction-done
+interrupt to the PS, a clock counter, the pins' levels in STATUS.
+
+**Alternatives.**
+- Xilinx's AXI Quad SPI IP: its quad mode is half duplex on shared IO lines, while the chip's
+  quad port has 4 lanes in and 4 out (D89); no control over CS framing, no flow control (D124).
+- The PS's SPI controller through EMIO: single lane only, and its timing is not the RP2350's.
+- Bit-banging from Linux through AXI GPIO: about 1 µs per pin change, so about 50 kHz SCK.
+
+## D120. The simulation backend: cocotb with the library in a bridged thread, an AXI BFM in Verilog
+
+**Decision.** The `sim` backend runs the RTL of what the FPGA's fabric holds (`pbe_fpga_core`:
+`pbe_axi_host` and the chip with the FPGA SRAM model) under Icarus with cocotb 2
+(`fpga/sim/pbe_sim_top.sv`). The host library is ordinary blocking Python; a cocotb test runs it
+in a thread with `cocotb.bridge`, and each register access of `pbe_axi_host` is a
+`cocotb.resume` call that hands one access to an AXI4-Lite master written in Verilog
+(`fpga/sim/axil_master_bfm.sv`) and waits for its `cmd_done`. The clock and the PS's reset are
+made in Verilog. So the same `AxiHostPort` driver (D122) and the same `Pbe` library as on the
+boards run unchanged, and Python's speed does not show in the chip's timing: the simulator is
+paused while the thread runs. About 350 µs of simulated time per second.
+`pbe_sim_top` also gives the pins their surroundings: pull-ups or -downs, wires between pins
+(`jumpers`), a CAN bus (wired-AND of two TXDs onto two RXDs), pins Python can drive (wired-AND),
+tb_usb's USB host model (D121) and the external-host pins (D127).
+
+**Alternatives.**
+- Verilator with Python bindings: faster, but no maintained bindings that drive a Verilated
+  model from blocking Python; cocotb 2 and Icarus are already the project's differential test
+  tools (D55-D61).
+- A Python model of the chip: would test the library against a second description, not the RTL.
+- Driving the chip's SPI pins directly from Python (one trigger per SCK edge): about 30 times
+  slower, and it would skip `pbe_axi_host`, which the boards use.
+
+## D121. The USB example is tb_usb's firmware model in Python, enumerated by tb_usb's own host
+
+**Decision.** `host/examples/usb_device.py` is the device firmware of `pbe_v1/test/tb_usb.sv`
+ported record for record (descriptors, GET_STATUS/GET_CONFIGURATION added, SET_ADDRESS rewrites
+program words 6 and 9 after the status stage, the lost-ACK resend after 100 µs, the bus reset at
+2.5 µs of SE0, the record splitting from the end). To test it against the same host that tests
+the chip, tb_usb's USB host model (its tasks, unchanged) moved into
+`pbe_v1/test/usb_host_model.svh`, which tb_usb now includes; `fpga/sim/usb_host_bench.sv`
+includes it too and runs tb_usb's enumeration (bus reset, keep-alive, GET_DESCRIPTOR at address
+0 at +1.5 %, SET_ADDRESS, tokens for the old address ignored, the descriptors at the new address,
+SET_CONFIGURATION, a STALLed request, vendor write and read, a lost ACK, a 10 ms bus reset).
+`host/tests/test_usb.py` passes with 0 host-model errors, turnaround 3.03-3.15 bit times.
+
+**Alternatives.** A USB host model rewritten in Python (a second, unchecked model); only testing
+on the KV260 (the first enumeration attempt would then be the first test of the firmware).
+
+## D122. The host library: one HostPort interface, a MicroPython-compatible core, three backends
+
+**Decision.** `host/pbe` is a Python package:
+- `port.HostPort`: what a backend provides: `transact(wr, nread)` (one CS_n-low transaction),
+  `set_quad`, `recover`, `irq`, `wait_irq`, `chip_reset`, `uo_out`, `now`, `sleep`.
+- `chip.Pbe`/`Engine`: the register map (`regs.py`, from `pbe_v1/README.md`), program loading
+  from the assembler's images (`image.py`, both engines, 256 words each through PM_ADDR,
+  PM_ADDR_H and a PM_DATA burst), engine configuration, start/stop/restart, FIFOs with flow
+  control by TX_COUNT/RX_COUNT, flags relative to FLAG_BASE, IRQ, quad mode, links,
+  `lost_state`/`reload` (D123). `protocols.py`: each program's settings from its README section.
+- Backends: `axi.AxiHostPort` drives `pbe_axi_host` over any 32-bit register window: `/dev/mem`
+  or UIO on the boards (`backends/zynq.py`, no PYNQ), the AXI BFM in simulation
+  (`backends/sim.py`); `host/micropython/pbe_tt.py` on the RP2350 (D128).
+- `chip.py`, `regs.py`, `image.py`, `port.py` and `protocols.py` use only what MicroPython has,
+  so the RP2350 runs the same code (checked under MicroPython 1.22 by `make -C host test-upy`).
+
+Bursts never run through the streaming registers (0x07, 0x16, 0x26) by accident: a read of an
+engine's settings is two bursts around +6 (BUG-189).
+
+**Alternatives.** PYNQ's Overlay/MMIO (a large dependency, not on every Kria image; offered as
+an option is not needed since `/dev/mem` is three lines); a C library with Python bindings (the
+library's speed is not the limit: D124 moves the fast paths into the fabric).
+
+## D123. `reload()`: the library keeps the configuration, not the runtime state
+
+**Decision.** `Pbe` keeps a copy of everything that configures the chip, as it writes it: both
+program memories (word by word, partial writes such as USB's address rewrite included), the
+configuration registers of both engines and both pages (`regs.config_registers()`), PIN_OWN, the
+links, quad mode and which engines run. `lost_state()` reads every readable configuration
+register (and HOSTCFG in quad mode) and compares; `reload()` recovers the port to single lane,
+writes the memories, the registers and links again, flushes the FIFOs, restarts the engines that
+were running and switches quad mode back on. FIFO contents, flags, CRC values, error counters
+and program counters are not restored: each protocol starts again from its program's first
+word, as at its first start. `ensure()` = reload if lost. Tested by `test_basic.reload_after_reset`
+(a reset through CHIP_RESET while running in quad mode; the UART loopback works after it) and
+`test_rp2350`.
+
+**Alternatives.** Re-running the application's setup code (each example would need its own
+"after a power-down" path); reading the configuration back from the chip (the program memory
+has no read port, and the CRC polynomial registers read the CRC's value).
+
+## D124. Flow control and an RX drain in `pbe_axi_host`, for protocols faster than software
+
+**Decision.** Two hardware helpers in `pbe_axi_host` (CTRL[9:8] FLOW, CTRL[11:10] DRAIN):
+- **FLOW:** before each data byte of a write, wait while the selected engine's TX-full pin
+  (`uo_out[6 + e]`) has not been low for 4 clocks (its update follows the previous byte's last
+  SCK edge by about 6 clocks, and S_FETCH starts SCK_DIV ≥ 4 clocks after it). A burst of any
+  length into a FIFO data register then never overflows the 16-byte TX FIFO
+  (`Engine.stream()`): Ethernet frames, WS2812.
+- **DRAIN:** while no software transaction waits, and engine e's RX-data pin (`uo_out[4 + e]`)
+  is high, the sequencer reads RX_COUNT and then exactly that many bytes (the chip's rule for
+  burst reads) into a third 2 KB FIFO, read by software at leisure. A drain gets a turn after
+  every software transaction, and inside a FLOW burst: when the burst waits on a full TX FIFO and
+  a drain is wanted, the peripheral ends the burst (CS_n high), drains, and starts a new
+  transaction repeating the command byte (a FIFO register streams, so the split bursts write the
+  same bytes).
+
+10BASE-T needs 1.25 MB/s each way; Python on the ARM moves a few hundred kB/s at best, and the
+chip's FIFOs hold 16 bytes (12.8 µs of Ethernet). `test_examples.ethernet_loopback` sends 64-,
+600- and 65-byte frames through a wire from TD+ to RD while receiving them (full duplex) and
+answers ARP and ping through the same loop: every frame arrives with a good FCS, no TX underrun.
+The budget is tight: per 16 bytes each way, about 700 of the 768 clocks of 12.8 µs (FLOW's
+settle time was first 8 clocks, which overran: BUG-193).
+
+**Alternatives.** Changing the chip (a DMA-like host mode): forbidden before the freeze and not
+needed for the prototype; a DMA engine and AXI-Stream into PS memory: more infrastructure than
+the protocols need; doing it in software in a kernel driver: still microseconds per transaction.
+
+## D125. Vivado: a block design per board in Tcl, a hand-written top, the pin maps
+
+**Decision.** `fpga/vivado/build.tcl <board>` creates the project, adds `src/` (unchanged), the
+FPGA model and `fpga/rtl`, builds the block design `pbe_bd` (`bd.tcl`: `bd_kv260`, `bd_zedboard`,
+shared `bd_common`: clocking wizard 60 MHz, `proc_sys_reset`, a SmartConnect, an external
+AXI4-Lite port `M_AXI`, `irq` into the PS), synthesizes and implements, and writes the .bit, a
+.bin for Linux's FPGA manager, the .xsa, and timing and utilization reports (exit 2 if 60 MHz is
+not met). Addresses: KV260 `M_AXI_HPM0_LPD` 0x8000_0000; ZedBoard `M_AXI_GP0` 0x43C0_0000.
+- KV260: the one Pmod (J2) carries uio[7:0] (package pins from Xilinx's kv260_bist XDC,
+  HDA11-HDA18); its connector numbering is not confirmed, hence `host/examples/pin_finder.py`.
+- ZedBoard (JE is wired to the PS's MIO, so JA-JD): JA uio[7:0], JB uo_out[7:0], JC the host port
+  as the chip sees it (for a logic analyser), JD an external host (D127); LEDs = uo_out.
+- No internal pull resistors: open-drain buses get external ones per protocol, and USB's D+ must
+  not be pulled up. All protocol pins are false paths (the chip synchronizes its inputs).
+A third board: a `bd_<board>` proc, a top and an XDC, and one line in build.tcl's table.
+
+**Not checked here:** Vivado is not available in this container, so the Tcl, the IP
+configuration names and the timing at 60 MHz are unverified until the first build (D126).
+
+## D126. What is checked without Vivado
+
+**Decision.** `make -C fpga test`: Verilator `-Wall` lint of `pbe_fpga_core` and both board
+tops (with stand-ins for the block design's wrapper and `IOBUF`), the SRAM model against IHP's
+(D118), the chip's testbenches on the FPGA model. `make -C fpga synth`: Yosys `synth_xilinx` for
+Zynq-7000 and UltraScale+ (resources, block-RAM inference, no latches: `check -assert`).
+`make -C host test`: the library and examples against the RTL (D120), under MicroPython, and
+the zynq backend's register window and UIO lookup without a board (`tests/test_zynq.py`).
+Yosys's estimates differ from Vivado's (its LUT mapping and carry chains are not Vivado's), and
+it gives no timing.
+
+## D127. An external-host mode: a Raspberry Pi Pico can play the demo board's RP2350
+
+**Decision.** `pbe_axi_host` CTRL[12] EXT_HOST switches the chip's `ui_in[5:0]` from the
+sequencer to board pins (`ext_ui` of `pbe_fpga_core`). On the ZedBoard these are JD1-JD8 (SCK,
+CS_n with a pull-up, MOSI/D0, D1-D3), with MISO/Q0-Q3, IRQ and the TX-full pins on JB: a Pico
+(RP2040/RP2350) running `host/micropython/pbe_tt.py` with its pin numbers drives the chip as the
+demo board's RP2350 will, before any silicon. In simulation the same pins carry
+`test_rp2350.py`'s bit-banging (D128). The KV260 has no free pins for it.
+
+## D128. The RP2350 demo board: a MicroPython module, bit-banging first, PIO optional
+
+**Decision.** `host/micropython/pbe_tt.py`: `BitBangPort(pins)` is a `HostPort` that drives the
+host port pin by pin (single and quad, flow control by the TX-full pins, the recovery), over a
+`pins` object; `Rp2350Pins` uses the RP2350's SIO registers through `machine.mem32`, as TT's
+SDK does; `open()` selects the design with the TT SDK (`tt.shuttle.<name>.enable()`,
+`RPMode.ASIC_RP_CONTROL`), clocks it with `tt.clock_project_PWM(60e6)` and resets it
+(`tt.reset_project`); `reselect()` re-enables a design that was deselected and calls `reload()`.
+Pins, from TT's firmware (`src/ttboard/pins/gpio_map_dbv3.py`, class GPIOMapTTDBv3, and the
+tt-demo-pcb README): ui_in[0..7] = GPIO17-24, uo_out[0..7] = GPIO33-40, uio[0..7] = GPIO25-32,
+project clock GPIO16, project reset GPIO14. ui_in[0..2] (SCK, CS_n, MOSI) are consecutive and
+D0-D3 are GPIO19-22, Q0-Q3 GPIO33-36. `PioSpi` (single lane, SCK by side-set on GPIO17) is
+optional: it needs MicroPython's `rp2` to use GPIOs above 31 on the RP2350B, which was not
+confirmed. Tests: `test_rp2350.py` runs `BitBangPort` against the RTL (registers, a full program
+load, the UART loopback, quad mode, a flow-controlled burst, reload: 53,000 pin changes), and
+`upy_smoke.py` runs the shared modules and `pbe_tt` under MicroPython 1.22 with a pin-level fake.
+
+**Not confirmed** (fpga/README.md lists them): the SDK's clock at 60 MHz on the real board,
+whether a deselected design loses power (assumed, hence `reselect`), the PIO path, the IO
+voltage and any series resistors between the RP2350 and the ASIC.
+
+**Alternatives.** The RP2350's hardware SPI (GPIO17-19 are SPI0 CS/SCK/TX, but MISO, GPIO33, is
+not on SPI0's RX pins next to them: the README's alternate-function table puts SPI0 RX on
+GPIO36/40), so not for single lane; C firmware (faster, but not the SDK the demo board ships).
+
+## D129. Where the host and FPGA tests run
+
+**Decision.** `make -C host test` (about 3.5 minutes) and `make -C fpga test` (about 10 minutes)
+are separate from `make test` in `pbe_v1/` (the chip's suite, 42 minutes): they test
+infrastructure around the chip, and the chip's suite stays the gate for the RTL. `pbe_v1/Makefile`
+has `make test-host` and `make test-fpga` that call them, and CI runs both in a second job
+(`.github/workflows/regression.yaml`, job `fpga-host`).

@@ -1,0 +1,21 @@
+// Device-tree overlay for the ZedBoard (D125): load the bitstream and bind pbe_axi_host
+// (0x43C0_0000, M_AXI_GP0) to generic-uio with its interrupt (IRQ_F2P[0] = IRQ 61 = GIC SPI 29,
+// level high). The fabric's 60 MHz comes from the board's own oscillator, so no PS clock is
+// needed. A hand-written equivalent of what `createdts` generates from the .xsa.
+// Compile: dtc -@ -I dts -O dtb -o pbe_zedboard.dtbo pbe_overlay_zedboard.dtso
+/dts-v1/;
+/plugin/;
+
+&fpga_full {
+	firmware-name = "pbe_zedboard.bin";
+};
+
+&amba {
+	pbe_axi_host@43c00000 {
+		compatible = "generic-uio";
+		reg = <0x43c00000 0x1000>;
+		interrupt-parent = <&intc>;
+		interrupts = <0 29 4>;
+		linux,uio-name = "pbe_axi_host";
+	};
+};
