@@ -3799,3 +3799,44 @@ from the same run; the viewer is published at `viewer/`.
 - **Test:** `tb_rates` (in `make test`), models written from the standards: a UART receiver and
   sender at the exact rate, and an I2C target that measures every SCL period and phase and
   counts START and STOP conditions.
+
+## D116. USB full speed (12 Mbit/s): tested at 60 MHz, not supported with the current hardware
+
+**Decision.** USB stays low speed (1.5 Mbit/s). Full speed was tested on the existing RTL and
+`usb_dev.pbe` and does not meet USB's timing; no hardware is added for it before the freeze.
+
+**How it was tested.** A temporary copy of `tb_usb` (not committed) with the bit time set to
+1/12 µs (5 clocks per bit at 60 MHz, exact: 60 / 5 = 12.000 Mbit/s), the host's bit-rate error
+±0.25 % (full speed's limit) and the wiring swapped (D+ on the pin base with the 1.5 kΩ pull-up:
+the same waveform as low speed with the lines renamed). The same test was also run at 6, 7, 8
+and 10 clocks per bit to separate the chip from the testbench.
+
+**Results.**
+- **Bits:** the line coder receives and sends correctly down to 6 clocks per bit: the first
+  SETUP's 8 bytes arrive with the CRC good and IN data is ACKed by the host. (A `0x84` seen in
+  the records is the test's deliberate flipped-bit SETUP, not an error.)
+- **Token to data (fails at 5 clocks per bit):** the host sends DATA0 about 2 bit times after
+  the SETUP token's EOP (the minimum the standard allows). The program must finish with the
+  token and re-arm the receiver inside that gap: it does at 6 clocks per bit (12 clocks), not
+  at 5 (10 clocks), so the SETUP is lost.
+- **Answer time (marginal):** the device's answer starts 37, 40 and 42 clocks after the host's
+  EOP at 6, 7 and 8 clocks per bit (6.17, 5.72 and 5.25 bit times), about 2.5 bit times of the
+  coder's own delays (end-of-packet detection, the 2-bit gap before a frame) plus about 22
+  clocks of instructions. At 5 clocks per bit that is about 35 clocks, 7.0 bit times: inside
+  the test's 7.5, over the 6.5 bit times a device is allowed.
+- **Host firmware:** at the faster rates the firmware model on the host port falls behind and
+  records run together in the RX FIFO. A full-speed host would need the quad port and parsing
+  that does not assume one record at a time.
+
+**Alternatives.**
+- A program written for full speed only (shortest paths, handshakes prepared in advance) and
+  new host firmware: about a week, and the answer time may still not fit, since part of it is
+  the coder's fixed delays.
+- Hardware: an automatic reply (a frame queued in advance, sent a set time after a received
+  frame ends, if a condition holds) and a receiver that re-arms by itself. Fixes both, could be
+  made general (request/response protocols), but it is new RTL after the timing-closed GDS
+  runs. Rejected for now (owner, 27 November: no hardware changes before the FPGA work); the
+  design is recorded here for later.
+- Low speed is what the competition asks for ("stretch goals are low-speed USB and 10 Mbit
+  Ethernet"); the next USB step is a real host (Linux on the KV260) enumerating the low-speed
+  device.
