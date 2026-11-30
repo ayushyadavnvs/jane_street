@@ -4463,3 +4463,25 @@ fails. Unknown mismatches remain FAIL. Stock external code and RTL are unchanged
   parameter, for the test).
 - **Test:** `host/tests/test_zynq.py::test_find_uio` (a fake sysfs with `uio3` named
   `pbe_axi_host`): before, `AssertionError: None != '/dev/uio3'`; after, OK.
+
+## BUG-197 — KV260 build: the clock wizard's typed 100 MHz input did not match the PS clock (FPGA build script)
+
+- **Where:** `fpga/vivado/bd.tcl` (`bd_common`, `bd_kv260`) and `fpga/build.sh`; found by the
+  first Vivado 2022.2 build on the owner's PC (30 November).
+- **Cause:** `bd_kv260` passed `100.000` as the clock wizard's `PRIM_IN_FREQ`, but the KV260
+  board preset makes the PS's `pl_clk0` 99.999001 MHz (the nearest its PLL divides to), so
+  `validate_bd_design` failed: `ERROR: [BD 41-238] Port/Pin property FREQ_HZ does not match
+  between /clk60_gen/clk_in1(100000000) and /ps/pl_clk0(99999001)`. A typed value marks the
+  property as user-set, so the block design does not propagate the source's frequency. Second,
+  smaller: `build.sh` gave Vivado `-log fpga/build/<board>.log` before anything had created
+  `fpga/build`, so the log could not be opened (`CRITICAL WARNING: [Common 17-183]`).
+- **Before:** `set_property -dict [list CONFIG.PRIM_IN_FREQ $clk_in_mhz ...] $clk` always, and
+  `bd_common [get_bd_pins ps/pl_clk0] 100.000 No_buffer ...`; `build.sh` ran `vivado` directly.
+- **After:** `PRIM_IN_FREQ` is set only when `clk_in_mhz` is not empty, and `bd_kv260` passes
+  `""`, so the wizard takes the propagated 99.999001 MHz (the MMCM's 60 MHz output is then
+  about 10 ppm low, inside 10BASE-T's 100 ppm and USB low speed's 1.5 %); the ZedBoard, whose
+  input is its 100 MHz oscillator pin declared at exactly 100 MHz, still passes `100.000`.
+  `build.sh` runs `mkdir -p fpga/build` first.
+- **Test:** `fpga/build.sh kv260` (Vivado 2022.2, the owner's PC): before, the build stopped at
+  `validate_bd_design` with BD 41-238; after: to be confirmed by the owner's rerun (not
+  runnable in CI, which has no Vivado).

@@ -21,11 +21,15 @@ proc ipdef {name} {
 # port, the irq port into `ps_irq`, and the PS's AXI clock pin `ps_aclk` on the 60 MHz clock.
 proc bd_common {clk_in clk_in_mhz prim_source ext_resetn ps_master ps_aclk ps_irq} {
   set clk [create_bd_cell -type ip -vlnv [ipdef clk_wiz] clk60_gen]
-  set_property -dict [list \
-    CONFIG.PRIM_IN_FREQ $clk_in_mhz \
+  # clk_in_mhz "" leaves PRIM_IN_FREQ to the block design, which propagates the source's real
+  # frequency: the KV260's pl_clk0 is 99.999001 MHz, and a typed 100.000 fails validation
+  # (BD 41-238, BUG-197)
+  set cfg [list \
     CONFIG.CLKOUT1_REQUESTED_OUT_FREQ {60.000} \
     CONFIG.USE_RESET {true} CONFIG.RESET_TYPE {ACTIVE_LOW} CONFIG.USE_LOCKED {true} \
-    CONFIG.PRIM_SOURCE $prim_source] $clk
+    CONFIG.PRIM_SOURCE $prim_source]
+  if {$clk_in_mhz ne ""} { lappend cfg CONFIG.PRIM_IN_FREQ $clk_in_mhz }
+  set_property -dict $cfg $clk
   connect_bd_net $clk_in [get_bd_pins clk60_gen/clk_in1]
   connect_bd_net $ext_resetn [get_bd_pins clk60_gen/resetn]
 
@@ -69,7 +73,7 @@ proc bd_kv260 {} {
     CONFIG.PSU__MAXIGP2__DATA_WIDTH {32} \
     CONFIG.PSU__FPGA_PL0_ENABLE {1} CONFIG.PSU__CRL_APB__PL0_REF_CTRL__FREQMHZ {100} \
     CONFIG.PSU__USE__IRQ0 {1}] $ps
-  bd_common [get_bd_pins ps/pl_clk0] 100.000 No_buffer [get_bd_pins ps/pl_resetn0] \
+  bd_common [get_bd_pins ps/pl_clk0] "" No_buffer [get_bd_pins ps/pl_resetn0] \
     [get_bd_intf_pins ps/M_AXI_HPM0_LPD] [get_bd_pins ps/maxihpm0_lpd_aclk] [get_bd_pins ps/pl_ps_irq0]
   assign_bd_address -offset 0x80000000 -range 0x00001000 \
     -target_address_space [get_bd_addr_spaces ps/Data] [get_bd_addr_segs M_AXI/Reg] -force
