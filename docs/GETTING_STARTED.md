@@ -130,7 +130,7 @@ across an EEPROM page boundary, and the read back. The SPI test is two protocols
 engine 0 runs the SPI controller (`spi_ctrl.pbe`), engine 1 the SPI peripheral
 (`spi_periph.pbe`) answering as a W25Q128 would, with the two sets of pins wired together.
 
-## 5. The design's own test suite (about 1 hour)
+## 5. The design's own test suite (40 minutes to an hour)
 
 ```sh
 cd ../../pbe_v1          # from host/tests
