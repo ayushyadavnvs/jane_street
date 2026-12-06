@@ -196,7 +196,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: 
 <nav><div class="wrap">
   <a class="logo" href="#top"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="7" y="7" width="18" height="18" rx="2" fill="none" stroke="#e6b450" stroke-width="2"/><rect x="12" y="12" width="8" height="8" fill="#e6b450"/><path d="M11 2v5M16 2v5M21 2v5M11 25v5M16 25v5M21 25v5M2 11h5M2 16h5M2 21h5M25 11h5M25 16h5M25 21h5" stroke="#e28c5a" stroke-width="2"/></svg>PBE</a>
   <div class="links">
-    <a href="#architecture">Architecture</a><a href="#protocols">Protocols</a><a href="#verification">Verification</a><a href="#silicon">Silicon</a>
+    <a href="#architecture">Architecture</a><a href="#protocols">Protocols</a><a href="#verification">Verification</a><a href="#silicon">Silicon</a><a href="#prototype">FPGA &amp; software</a><a href="{{WRITEUP}}">Write-up</a>
     <a class="gh" href="{{REPO}}">GitHub ↗</a>
   </div>
 </div></nav>
@@ -207,7 +207,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: 
     <h1>A chip where every protocol is <em>software</em>.</h1>
     <p class="lede">The Programmable Bit Engine has two small bit-level processors with a 16-bit instruction set. They run {{N_PROTOS}} protocols, from UART and I2C to USB and 10BASE-T Ethernet, as programs loaded at run time, two at a time. Line coding, CRC and timing live in shared hardware that any program can use.</p>
     <div class="btns">
-      <a class="btn primary" href="{{REPO}}">View the repository</a>
+      <a class="btn primary" href="{{WRITEUP}}">Read the write-up</a>
+      <a class="btn" href="{{REPO}}">View the repository</a>
       {{VIEWER_BTN}}
       <a class="btn" href="diagrams.html">Diagrams &amp; registers</a>
     </div>
@@ -319,6 +320,22 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: 
   </div>
 </div></section>
 
+<section id="prototype"><div class="wrap">
+  <div class="sh"><div class="eyebrow">FPGA prototype &amp; host software</div><h2>The same chip on an FPGA, driven from Python</h2>
+    <p>Before silicon, the RTL runs unchanged in the fabric of a Zynq board, with its SPI host port driven by a small AXI4-Lite peripheral. One Python library drives the chip on the FPGA, on the Tiny Tapeout demo board and in simulation.</p></div>
+  <div class="three">
+    <div class="card"><div class="ic">FPGA · {{FPGA_BOARDS}}</div><h3>The chip, unchanged, at 60 MHz</h3><p><code>src/</code> as it is, with a block-RAM model of the SRAM macro (same name, ports and read timing) and <code>pbe_axi_host</code>: FIFOs, hardware flow control and an RX drain, so Linux on the ARM cores can stream Ethernet. Yosys estimate: {{FPGA_LUTS}} LUTs on Zynq-7000.</p></div>
+    <div class="card"><div class="ic">HOST LIBRARY · pbe</div><h3>One API, three backends</h3><p><code>zynq</code> (Linux on the board, UIO or <code>/dev/mem</code>), <code>sim</code> (the RTL through cocotb, the same code as on the board) and the RP2350 demo board in MicroPython. A reset or a deselected design is detected and the programs are reloaded.</p></div>
+    <div class="card"><div class="ic">STATUS</div><h3>Checked in simulation, board next</h3><p>{{HOST_TESTS}} cocotb tests run the library and every example against the RTL on every push. The Vivado build and the bring-up with real devices are in progress: board results will be added here when they exist.</p></div>
+  </div>
+  <div class="tablewrap" style="margin-top:18px"><table>
+    <thead><tr><th>Example</th><th>Protocol</th><th>Device</th></tr></thead>
+    <tbody>
+{{HOST_EXAMPLES}}
+    </tbody>
+  </table></div>
+  <p class="note">Wiring and bring-up order: <a href="{{REPO}}/blob/main/fpga/README.md">fpga/README.md</a>. Library and examples: <a href="{{REPO}}/blob/main/host/README.md">host/README.md</a>. From a fresh clone to a UART in simulation: <a href="{{REPO}}/blob/main/docs/GETTING_STARTED.md">GETTING_STARTED.md</a>.</p>
+</div></section>
 <footer><div class="wrap">
   <span>Programmable Bit Engine · Ayush Yadav · Jane Street protocol emulator ASIC competition, Tiny Tapeout on IHP SG13CMOS5L</span>
   <span>Built {{BUILT}} from {{COMMIT}}{{RUN_LINK}} · <a href="{{REPO}}">GitHub</a></span>

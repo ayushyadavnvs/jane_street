@@ -3,6 +3,14 @@
 Entry for the Jane Street protocol emulator ASIC competition (Tiny Tapeout, IHP CMOS5L 130 nm,
 8×4 tiles, due 18 January 2027).
 
+**Start here:**
+[`docs/WRITEUP.md`](docs/WRITEUP.md) (the write-up: architecture, instruction set, the generality
+evidence, USB and Ethernet, verification, layout, limits) ·
+[`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md) (from a fresh clone to a UART in simulation
+in about five minutes, then the FPGA and the demo board) ·
+[`docs/BOARD_PARTS.md`](docs/BOARD_PARTS.md) (what each protocol needs on the board) ·
+[`fpga/`](fpga/README.md) (FPGA prototype) · [`host/`](host/README.md) (host library and examples)
+
 | Folder | What |
 |---|---|
 | `src/` | The RTL (SystemVerilog) and the Tiny Tapeout flow configuration `config.json`; `pbe_v1/src` links here |
@@ -82,8 +90,8 @@ The design is checked by several independent layers; details in [`verify/README.
 | Lint and CI | Verilator `-Wall` lint, the unit benches under Verilator and Icarus with identical logs (a race check, D80), and `make test` on every push |
 
 Every design decision is recorded with its alternatives in
-[`docs/DESIGN_DECISIONS.md`](docs/DESIGN_DECISIONS.md) (115 so far), and every bug with the code
-before and after and the test that caught it in [`docs/BUG_LOG.md`](docs/BUG_LOG.md) (187 so far).
+[`docs/DESIGN_DECISIONS.md`](docs/DESIGN_DECISIONS.md) (131 so far), and every bug with the code
+before and after and the test that caught it in [`docs/BUG_LOG.md`](docs/BUG_LOG.md) (198 so far).
 A one-clock difference between Icarus and Verilator in one CAN unit test turned out to be a
 testbench race (BUG-102); fixing it also exposed a real reset bug in the line coders (BUG-104).
 
@@ -96,9 +104,17 @@ In `test/`: `make` runs the Tiny Tapeout cocotb test (needs `cocotb`).
 
 ## Write-ups
 
+- [`docs/WRITEUP.md`](docs/WRITEUP.md): the submission write-up, for a hardware engineer new to
+  the repository.
+- [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md): the toolchain from a fresh clone, with
+  commands that run.
+- [`docs/BOARD_PARTS.md`](docs/BOARD_PARTS.md): pull-ups, transceivers, magnetics and level
+  shifting per protocol.
+- [`docs/GENERALITY.md`](docs/GENERALITY.md): the blind generality benchmark and the generality
+  table.
 - [`docs/PIO_PRU_COMPARISON.md`](docs/PIO_PRU_COMPARISON.md): what the PBE does differently from
   the RP2040 PIO and TI's PRU-ICSS, what they do better, and what our architecture makes
-  possible.
+  possible (written for the 48 MHz, 6×4-tile design; the architecture comparison still holds).
 
 ## Tiny Tapeout
 

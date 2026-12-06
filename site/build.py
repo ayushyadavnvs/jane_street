@@ -6,6 +6,7 @@ Everything on the page comes from the repository, so it stays current without ha
   - design decisions, bugs, testbenches: counted in docs/ and pbe_v1/test/
   - block diagrams and the instruction table: diagrams/pbe-diagrams.html (one source)
   - layout numbers: metrics.csv from the latest gds run (if given), else the values below
+  - the FPGA and host-software section: host/README.md (examples, test count), fpga/README.md
 
 Usage: python3 site/build.py --out _site [--metrics metrics.csv] [--render gds_render.png]
                              [--viewer] [--run-url URL] [--commit SHA]
@@ -120,6 +121,15 @@ def main():
     decisions = len(re.findall(r"^## D\d+", (ROOT / "docs/DESIGN_DECISIONS.md").read_text(), re.M))
     bugs = len(re.findall(r"^## BUG-\d+", (ROOT / "docs/BUG_LOG.md").read_text(), re.M))
     benches = len(list((ROOT / "pbe_v1/test").glob("tb_*.sv")))
+    # the FPGA prototype and host software (D117-D129, D131): from host/README.md and fpga/README.md
+    host_readme = (ROOT / "host" / "README.md").read_text()
+    fpga_readme = (ROOT / "fpga" / "README.md").read_text()
+    examples = md_table(host_readme, "## Examples")
+    host_tests = re.search(r"(\d+) cocotb tests", host_readme).group(1)
+    luts = re.search(r"\| Zynq-7000 \(xc7\) \| ~([\d,]+) \|", fpga_readme).group(1)
+    board_names = {"kv260": "KV260", "zedboard": "ZedBoard"}
+    boards = " · ".join(board_names.get(d.name, d.name)
+                        for d in sorted((ROOT / "fpga" / "boards").iterdir()) if d.is_dir())
     m = read_metrics(a.metrics)
     svgs, svg_css, isa = diagram_parts()
 
@@ -183,6 +193,11 @@ def main():
         "VIEWER_BTN": viewer_btn, "RUN_LINK": run_link, "BUILT": built,
         "COMMIT": (f'<a href="{REPO_URL}/commit/{a.commit}">{commit}</a>' if commit else "main"),
         "REPO": REPO_URL,
+        "WRITEUP": f"{REPO_URL}/blob/main/docs/WRITEUP.md",
+        "HOST_EXAMPLES": "\n".join(
+            f"<tr><td>{md_inline(e[0])}</td><td>{md_inline(e[1])}</td><td>{md_inline(e[2])}</td></tr>"
+            for e in examples),
+        "HOST_TESTS": host_tests, "FPGA_LUTS": luts, "FPGA_BOARDS": boards,
     }
     for k, v in repl.items():
         page = page.replace("{{" + k + "}}", v)

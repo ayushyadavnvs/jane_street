@@ -4086,3 +4086,46 @@ are separate from `make test` in `pbe_v1/` (the chip's suite, 42 minutes): they 
 infrastructure around the chip, and the chip's suite stays the gate for the RTL. `pbe_v1/Makefile`
 has `make test-host` and `make test-fpga` that call them, and CI runs both in a second job
 (`.github/workflows/regression.yaml`, job `fpga-host`).
+
+## D130. The submission documents: one write-up in Markdown, figures extracted from the diagrams page, every number traced
+
+- **Asked by the owner:** the submission's documents (the FAQ weighs the write-up heavily):
+  `docs/WRITEUP.md` (about 14 pages, for a hardware engineer new to the repository),
+  `docs/GETTING_STARTED.md`, `docs/BOARD_PARTS.md`, and a draft `docs/AI_USAGE.md` that the owner
+  reviews before it is linked anywhere.
+- **Chosen:**
+  - **Markdown in `docs/`**, read on GitHub, with tables and figures; the website (D105, D131)
+    links to it. *Alternative:* a PDF or a long web page. Rejected for now: Markdown diffs with
+    the design it describes and is cited by the other documents; a PDF can be made from it at
+    the end if the submission asks for one.
+  - **Figures from one source.** `docs/figures/extract.py` writes the block diagrams of
+    `diagrams/pbe-diagrams.html` as stand-alone SVGs (the light theme's colours substituted into
+    an embedded style, a background rectangle), because GitHub shows an SVG image but not an
+    inline `<svg>` in Markdown. *Alternative:* redraw them, or screenshot them as PNGs. Rejected:
+    two copies of a diagram drift apart, and PNGs do not scale. The diagrams page stays the
+    source; rerun the script after editing it.
+  - **Every number traceable.** Each figure in the write-up comes from a file, a log or a decision
+    and cites a D or BUG number; where no source exists the number is left out. FPGA results
+    are a marked, empty section (§10.1) for the owner: nothing has run on a board.
+  - **Commands that run.** Every simulation command in `GETTING_STARTED.md` was run as written in
+    a fresh Ubuntu 24.04 container (Icarus 12, Verilator 5.020, cocotb 2.0.1); the FPGA and
+    demo-board steps are marked as not run.
+  - **Limits said plainly:** CAN's protocol-specific hardware, USB full speed (D116), the
+    benchmark's limits as evidence, Ethernet's missing CSMA/CD and analog testing.
+- **No change to `src/`, programs or tests.**
+
+## D131. Website: an FPGA and host-software section and a link to the write-up, generated from the READMEs
+
+- **Why:** the site (D105) described only the chip; the FPGA prototype and the host library
+  (D117-D129) and the write-up (D130) had no place on it.
+- **Chosen:** a section "FPGA & software" in `site/template.html` (three cards and the table of
+  examples) and "Write-up" in the navigation and the hero. `site/build.py` fills it from the
+  repository, as the rest of the page: the examples table from `host/README.md` ("## Examples"),
+  the cocotb test count from the same file, the Zynq-7000 LUT estimate from `fpga/README.md`'s
+  synthesis table, the board names from `fpga/boards/`. The build fails (an unfilled
+  placeholder or a regex that does not match) if those sources change shape, as for the other
+  sections. No board results are shown: the card says they will be added when they exist.
+  - *Alternative:* a static paragraph. Rejected: the numbers would go stale, which D105 set out to
+    avoid.
+- **Checked:** `python3 site/build.py --out _site` builds; Playwright at 1280 and 390 px: no
+  console errors, no horizontal scroll, the section renders in both layouts.

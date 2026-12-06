@@ -2,7 +2,8 @@
 
 The starting point for anyone (person or AI session) picking up the work. Read `CLAUDE.md` first,
 then this file. Details live in `docs/DESIGN_DECISIONS.md` (the why), `docs/BUG_LOG.md` (every bug)
-and `verify/golden-model/REPORT.md` (the verification record). Last updated 2026-11-30.
+and `verify/golden-model/REPORT.md` (the verification record). The submission write-up is
+`docs/WRITEUP.md`. Last updated 2026-12-06.
 
 ## The project
 
@@ -12,7 +13,8 @@ and `verify/golden-model/REPORT.md` (the verification record). Last updated 2026
 - **Process and size:** Tiny Tapeout, IHP SG13CMOS5L (130 nm), **8x4 tiles** (confirmed by Jane
   Street and Tiny Tapeout for the March 2027 shuttle).
 - **Deadline:** 18 January 2027. Planned RTL freeze: about 3 January.
-- **Clock:** **60 MHz** on `main` (D92), met in layout at every corner (GDS run 43648964222).
+- **Clock:** **60 MHz** on `main` (D92), met in layout at every corner (latest GDS run
+  43698688003: +1.19 ns setup slack at the slow corner).
 
 ## What `main` contains
 
@@ -52,14 +54,16 @@ and `verify/golden-model/REPORT.md` (the verification record). Last updated 2026
 | `feature/bridge` | d5e4461 | **Merged into `main`** after its GDS run and gl_regression passed. |
 | `verify/ethernet-download` | d37d0de | Only a transport copy of the verification bundle. **Can be deleted** (owner to confirm). |
 | `learn/notes` | 709b06a | The owner's learning notes from the tutor session. Not for merging. |
-| `feature/fpga` | (this change) | FPGA prototype (`fpga/`) and host software (`host/`), D117-D129, BUG-188-196. No change to `src/`. Waiting for the owner's review and the first Vivado build. |
+| `feature/fpga` | 9c36d3c | **Merged into `main`** (7cc50e6): FPGA prototype (`fpga/`) and host software (`host/`), D117-D129, BUG-188-196; the Vivado build-script fixes BUG-197 and BUG-198 followed on `main`. No change to `src/`. |
+| `docs/writeup` | (this change) | The submission documents: `docs/WRITEUP.md`, `docs/GETTING_STARTED.md`, `docs/BOARD_PARTS.md`, the draft `docs/AI_USAGE.md` (not linked, for the owner's review), figures, README, STATUS and the website (D130, D131). No change to `src/`. Waiting for the owner's review; not to be merged without it. |
 
-Nothing is waiting to be merged.
+Waiting to be merged: `docs/writeup` (owner's review).
 
 ## Open issues
 
-- **60 MHz timing:** met, with only +0.24 ns of setup slack at the slow corner. Watch it on every
-  GDS run.
+- **60 MHz timing:** met: +1.19 ns of setup slack at the slow corner in the latest run (the run
+  before the link had only +0.24 ns, so the margin moves with placement). Watch it on every GDS
+  run.
 - **BUG-165:** the formal induction proof of the Manchester receive timer's range is incomplete
   (simulation and bounded checks pass). For the next verification round.
 - **Ethernet limits** (documented in the round-3 report): a worst-case full-duplex 1514-byte frame
@@ -68,12 +72,18 @@ Nothing is waiting to be merged.
 - **Coverage:** the 4 unhit RTL lines (the host clearing CAN status bits 5–7 and an unused register
   address) are now covered (D104). Branch/expression/toggle misses still need a review pass before
   the freeze.
-- **FPGA prototype and host software** (branch `feature/fpga`, D117-D129): written and checked
-  in simulation (lint, the SRAM model against IHP's, the chip's benches on it, 16 cocotb tests
-  of the library and examples against the RTL, the RP2350 module under MicroPython, a Yosys
-  resource estimate). Not yet built with Vivado (timing at 60 MHz unknown) or run on a board:
-  `fpga/README.md` is the bring-up plan.
-- **Not yet done:** the FPGA bring-up with real devices; the final submission package.
+- **FPGA prototype and host software** (on `main`, D117-D129): written and checked in
+  simulation (lint, the SRAM model against IHP's, the chip's benches on it, 16 cocotb tests of
+  the library and examples against the RTL, the RP2350 module under MicroPython, a Yosys
+  resource estimate). The owner's first two Vivado 2022.2 builds (KV260) stopped at block-design
+  validation; the scripts were fixed (BUG-197, BUG-198) and the rerun is pending. Timing at
+  60 MHz in the fabric is unknown; nothing has run on a board yet: `fpga/README.md` is the
+  bring-up plan.
+- **Submission documents** (branch `docs/writeup`): drafted. Open for the owner: the board
+  results section of `docs/WRITEUP.md` (§10.1), the review of the draft `docs/AI_USAGE.md`, and
+  the open questions listed in that branch's hand-off.
+- **Not yet done:** the FPGA bring-up with real devices; demo videos; the final submission
+  package.
 
 ## Plan, in order (one background session at a time)
 
@@ -88,9 +98,10 @@ Nothing is waiting to be merged.
 4. Check the 49 max-slew and 11 max-cap warnings of the last GDS run (which nets, and whether
    they cost timing margin).
 5. Demos: live protocol monitor and fault injection (programs).
-6. FPGA prototype on the KV260 and ZedBoard: written (`feature/fpga`, `fpga/README.md`); next
-   the owner's Vivado build (`fpga/build.sh kv260`), then the bring-up order in
-   `fpga/README.md` (UART, SPI flash, I2C, 1-Wire, USB on the KV260's hub, CAN, Ethernet).
+6. FPGA prototype on the KV260 and ZedBoard: written and merged (`fpga/README.md`); next the
+   owner's Vivado rerun after BUG-197/198 (`fpga/build.sh kv260`), then the bring-up order in
+   `fpga/README.md` (UART, SPI flash, I2C, 1-Wire, USB on the KV260's hub, CAN, Ethernet), and
+   its results into `docs/WRITEUP.md` §10.1.
 7. RTL freeze (about 3 January), final verification pass, final GDS + gate-level runs, the
    submission package (datasheet, verification evidence, demo videos, GitHub Pages site).
 
