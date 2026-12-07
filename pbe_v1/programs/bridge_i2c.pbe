@@ -10,6 +10,8 @@
 ;                             there; the rest are dropped).
 ;   'R' (0x52) A n            START, A (R/W = 1), n bytes read (ACK each but the last, NACK the
 ;                             last), STOP. Reply: [0x00] d1 .. dn, or [0x01] if A was NACKed.
+;                             n = 0: one byte is clocked, NACKed and dropped before the STOP
+;                             (the target drives its first bit once it ACKs a read; BUG-209).
 ;   anything else             Reply [0xFF]; the byte is dropped and the next one is a command.
 ; A write's reply goes out after its STOP; a read's status goes out first and its data as it is
 ; read (the STOP follows the last byte's NACK). Every reply goes out only once the whole command
@@ -126,6 +128,8 @@ rdata:  PULL                 ; n
         MOV  ISR, OSR
         PUSH
         PIN  sda, REL        ; the target drives SDA
+        MOV  ISR, X          ; n = 0 (BUG-209): the target already drives its first data bit,
+        JEQ  rzero           ;   so clock one byte, NACK it and drop it before the STOP
 rl:     JMP  X--, rbyte
         PIN  sda, DRV0       ; STOP: SDA rises while SCL is high
         PIN  scl, REL
@@ -180,3 +184,9 @@ rlast:  PIN  sda, REL        ; NACK the last byte
         WAIT scl, HIGH [1]
         PIN  scl, DRV0 [2]
         JMP  rl              ; X = 0: the STOP
+rzero:  SET  X, 7            ; a read of 0 bytes: 8 clocks with SDA released, nothing read
+rz:     PIN  scl, REL
+        WAIT scl, HIGH [1]   ; high 2 ticks, as IN [0] after the WAIT in rbyte
+        PIN  scl, DRV0 [3]   ; low: 4 ticks + the JMP
+        JMP  X--, rz
+        JMP  rlast           ; NACK it (X = 0), then the STOP
