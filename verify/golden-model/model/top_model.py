@@ -141,6 +141,7 @@ class PBEModel:
         self.pins_n0 = self.pins_n1 = self.pins_n2 = 0
         self.host = HostSPI()
         self.hostcfg = 0
+        self.link = [0, 0]   # LINK[e] bit 0 (D102): e's RX FIFO feeds the other engine's TX FIFO
         self.cycle = 0
 
     @property
@@ -176,7 +177,10 @@ class PBEModel:
             e = page-1; c = self.config[e]; m = self.engines[e]
             values = {0:c['clkdiv'] & 255,1:c['clkdiv'] >> 8,2:c['pin_base'],3:c['jmp_pin'],
                       4:c['out_msb_first'] | c['in_msb_first'] << 1,5:c['start_pc'],
-                      6:self.rx[e].data,8:self.flag_base[e],9:m.crc_now & 255,10:(m.crc_now >> 8) & 255,
+                      6:self.rx[e].data,
+                      7:(self.tx[1-e].full << 3 | self.rx[e].full << 2 |
+                         (self.rx[e].empty and self.tx[1-e].empty) << 1 | self.link[e]),
+                      8:self.flag_base[e],9:m.crc_now & 255,10:(m.crc_now >> 8) & 255,
                       11:c['crc_cfg'],12:c['timeout'] & 255,13:c['timeout'] >> 8,
                       14:c['line_cfg'],15:m.status}
             return values.get(reg,0)
@@ -186,7 +190,8 @@ class PBEModel:
                     8:(self.engines[page-3].crc_now >> 16)&255,
                     9:(self.engines[page-3].crc_now >> 24)&255,
                     10:(c['crc_good'] >> 16)&255,11:(c['crc_good'] >> 24)&255,
-                    12:c['crc_wide']}.get(reg,0)
+                    12:c['crc_wide'],
+                    13:self.rx[page-3].count + self.tx[4-page].count}.get(reg,0)
         return 0
 
     def write(self, addr, data):
@@ -229,6 +234,7 @@ class PBEModel:
             elif reg in (2,3): c[{2:'pin_base',3:'jmp_pin'}[reg]]=data & 7
             elif reg == 4: c['out_msb_first'],c['in_msb_first']=data & 1,(data >> 1) & 1
             elif reg == 5: c['start_pc']=data
+            elif reg == 7: self.link[e]=data & 1   # bit 1 (flush) is an edge() event
             elif reg == 8: self.flag_base[e]=data & 7
             elif reg in (11,14): c[{11:'crc_cfg',14:'line_cfg'}[reg]]=data
         if page in (3,4):
@@ -264,16 +270,29 @@ class PBEModel:
                 host_ovf_clr=bool(clear & 4),host_lerr_clr=bool(clear & 8)))
             if self.sram: self.pm_wr_q[e]=pm_wr
         sets=wd if wa == 8 else 0; clears=wd if wa == 9 else 0
+        # D102: per direction e (o = 1 - e) a byte moves from rx[e] to tx[o], from pre-edge state
+        ctrl_flush=[wa == 0 and bool(wd & (64 << e)) for e in range(2)]
+        link_flush=[wa == 0x17+16*e and bool(wd & 2) for e in range(2)]
+        rx_flush=[ctrl_flush[e] or link_flush[e] for e in range(2)]
+        tx_flush=[ctrl_flush[e] or (wa == 14 and bool(wd & 1 << e)) or link_flush[1-e] for e in range(2)]
+        host_txw=[wa == 0x16+16*e for e in range(2)]
+        move=[bool(self.link[e]) and not self.rx[e].empty and not self.tx[1-e].full
+              and not host_txw[1-e] and not rx_flush[e] and not tx_flush[1-e] for e in range(2)]
+        self.last_moves=move
         for e,s in enumerate(signals):
             for n in range(4):
                 sets |= bool(s['flag_set'] & 1 << n) << ((self.flag_base[e]+n)&7)
                 clears |= bool(s['flag_clr'] & 1 << n) << ((self.flag_base[e]+n)&7)
             self.irq |= bool(s['irq']) << e
-            flush=wa == 0 and bool(wd & (64 << e))
-            self.tx[e].edge(push=wa == 0x16+16*e,data=wd,pop=s['tx_pop'],
-                            mark=s.get('tx_mark',False),rewind=s.get('tx_rewind',False),
-                            flush=flush or (wa == 14 and bool(wd & 1 << e)))
-            self.rx[e].edge(push=s['rx_push'],data=s['rx_data'],pop=rd == 0x16+16*e,flush=flush)
+        rx_heads=[f.data for f in self.rx]
+        for e,s in enumerate(signals):
+            o=1-e
+            self.tx[e].edge(push=host_txw[e] or move[o],data=wd if host_txw[e] else rx_heads[o],
+                            pop=s['tx_pop'],mark=s.get('tx_mark',False),rewind=s.get('tx_rewind',False),
+                            flush=tx_flush[e])
+            # with the link on, the link owns the head: a host read does not pop (D102)
+            self.rx[e].edge(push=s['rx_push'],data=s['rx_data'],
+                            pop=(rd == 0x16+16*e and not self.link[e]) or move[e],flush=rx_flush[e])
         self.flags=(self.flags | sets) & ~clears & 255
         if wr: self.write(wa,wd)
         for e,m in enumerate(self.engines): m.configure(**self.config[e])

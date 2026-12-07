@@ -44,7 +44,9 @@ module tb_spimodes;
   // MISO shows bit (7 - bits sampled so far) of the current reply: at CS# low for CPHA 0, and
   // from every shifting edge on
   logic [7:0] p_cur;
+  realtime csn_fell = -1;
   always @(negedge csn) if (rst_n) begin
+    csn_fell = $realtime;
     #1;                                  // (a zero-width glitch of the bench's pin mux at a restart is not an edge)
     if (!csn && sclk != cpol) p_idle_err++;
     if (!csn) begin
@@ -54,7 +56,7 @@ module tb_spimodes;
       if (!cpha) pm_miso = p_cur[7];
     end
   end
-  always @(posedge csn) if (rst_n) begin
+  always @(posedge csn) if (rst_n && $realtime != csn_fell) begin   // nor a rise ending one (BUG-210)
     #1;
     if (csn && sclk != cpol) p_idle_err++;
   end

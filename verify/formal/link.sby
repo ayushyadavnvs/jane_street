@@ -1,0 +1,42 @@
+# D102 engine-to-engine link (BRIDGE_VERIFICATION_TODO.md 3): the real FIFOs and link glue in
+# tt_um_pbe, with free host-port, engine and program-memory stubs (link_prepare.py).
+[tasks]
+structure induct
+bounded
+order0 order e0
+order1 order e1
+cover
+order_cover order e0 cover
+
+[options]
+induct: mode prove
+induct: depth 2
+bounded: mode bmc
+bounded: depth 40
+order: mode bmc
+order: depth 32
+cover: mode cover
+cover: depth 40
+order_cover: depth 32
+timeout 3000
+
+[engines]
+induct: smtbmc yices
+cover: smtbmc yices
+bounded: abc bmc3
+order: abc bmc3
+
+[script]
+induct: read -formal -D LINK_INDUCT -sv link_stubs.sv pbe_fifo.sv link_top.sv
+bounded: read -formal -sv link_stubs.sv pbe_fifo.sv link_top.sv
+cover: read -formal -sv link_stubs.sv pbe_fifo.sv link_top.sv
+e0: read -formal -D LINK_ORDER=0 -sv link_stubs.sv pbe_fifo.sv link_top.sv
+e1: read -formal -D LINK_ORDER=1 -sv link_stubs.sv pbe_fifo.sv link_top.sv
+prep -top tt_um_ayushyadavnvs_pbe
+async2sync
+dffunmap
+
+[files]
+../../pbe_v1/build/formal/generated/link_stubs.sv
+../../pbe_v1/build/formal/generated/link_top.sv
+../../src/pbe_fifo.sv

@@ -45,6 +45,8 @@ module tb_mdio;
     if ($realtime - t_r < hi_min) hi_min = $realtime - t_r;
     t_f = $realtime;
   end
+  logic [15:0] rd_val;           // the register a read returns (see the read process below)
+  event rd_ev;
   always @(posedge mdc) if (rst_n) begin
     if (t_r > 0 && $realtime - t_r < per_min) per_min = $realtime - t_r;
     if (t_f > 0 && $realtime - t_f < lo_min) lo_min = $realtime - t_f;
@@ -89,9 +91,8 @@ module tb_mdio;
     end
   end
 
-  // a read: each output change T_CO after a rising edge of MDC
-  logic [15:0] rd_val;
-  event rd_ev;
+  // a read: each output change T_CO after a rising edge of MDC (rd_val and rd_ev are declared
+  // before the PHY model above uses them: Icarus 13, the gate-level simulator, requires it)
   always @(rd_ev) begin
     @(posedge mdc);            // the first turnaround bit: nobody drives
     #(T_CO) phy_drv = 1;

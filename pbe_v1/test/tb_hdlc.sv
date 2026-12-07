@@ -33,6 +33,7 @@ module tb_hdlc;
   `include "tb_host.svh"
 
   int pass = 0;
+  bit nrzi = 0;  // the coding of the phases that follow (D94); declared before result() uses it (Icarus 13)
   task automatic result(input string name, input bit ok);
     check(ok, name);
     if (ok) pass++;
@@ -40,7 +41,6 @@ module tb_hdlc;
   endtask
 
   // ---------------- set-up ----------------
-  bit nrzi = 0;  // the coding of the phases that follow (D94)
   task automatic setup(input int div);
     int p, d;
     p = div + 1;

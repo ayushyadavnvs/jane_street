@@ -3987,6 +3987,16 @@ fails. Unknown mismatches remain FAIL. Stock external code and RTL are unchanged
     is on paper in D101.
 - **Regression:** `yosys-smtbmc -t 8` on the `ETH_TIMER` model: PASSED; `-i -t 8`: FAILED
   (open).
+- **Resolution (closeout, D135):** closed without induction. Induction cannot close it with a
+  range invariant: the reachable set is not a box or an octagon in CLKDIV (an unreachable
+  state with `mcnt` = -100 and `m_b` = 0 at CLKDIV 3, inside every such template that holds the
+  reachable values, steps outside it), and ABC's PDR found no invariant in 30 minutes (CLKDIV
+  3-7 or any). Instead every reachable state is enumerated (`verify/formal/timer_reach.cpp`)
+  for CLKDIV 3-6 and every SYNC class, with a C++ transcription of the timer checked clock by
+  clock against the RTL (`timer_check`, 0 mismatches in 2.0 million running clocks over 9
+  CLKDIV/SYNC pairs from 3 to 65535): no state wraps; `mcnt` stays in [-55.5, 76.3] x CLKDIV
+  (the overflow needs about 128 x). `ethernet.sby` `manchester_timer` is now a 24-step BMC with
+  SYNC free. `make formal-timer`.
 
 ## BUG-166 — bridge_i2c (D103) replied to an address NACK before the command's data had arrived (design)
 
@@ -4509,3 +4519,188 @@ fails. Unknown mismatches remain FAIL. Stock external code and RTL are unchanged
 - **Test:** `fpga/build.sh kv260` (Vivado 2022.2, the owner's PC): before, `validate_bd_design`
   failed with BD 41-237/41-238; after: to be confirmed by the owner's rerun, which must print
   `PBE clock: 59999400 Hz (-10.0 ppm ...)` or close to it (not runnable in CI, no Vivado).
+
+## BUG-204 — STATUS's reset value was not documented: "CRC ok" reads 1 after reset (documentation)
+
+- **Where:** the register map (`src/tt_um_pbe.sv` header, `pbe_v1/README.md`); found by the
+  closeout's reset test (`tb_reset_reload`, D140), whose expectations were written from the
+  header's reset contract ("configuration, run, IRQ, ownership, flags, PM pointer = 0").
+- **Cause:** `STATUS[1]` ("CRC ok") is a live comparison of the CRC register with `CRC_GOOD`,
+  not a stored flag. Both reset to 0, so `STATUS` (+F) of each engine reads 0x02 after reset.
+  Nothing said so; a host checking "all status 0 after reset" would see an error.
+- **Before:** `pbe_v1/README.md`: `"CRC ok" means the register equals CRC_GOOD ...` (no reset
+  value); `tb_reset_reload`'s expectation for 0x1F and 0x2F: 0x00.
+- **After:** `pbe_v1/README.md`: `"CRC ok" is a live comparison, not a stored flag: after reset
+  both are 0, so STATUS reads 0x02 until the CRC is configured or fed (BUG-204).`;
+  `tb_reset_reload` expects 0x02 for 0x1F and 0x2F. No RTL change (the behaviour is right: a
+  CRC of 0 equals a `CRC_GOOD` of 0).
+- **Test:** `tb_reset_reload` 1 and 3: with the old expectation, `register 1f = 02, reset
+  value 00` (and 2f); with the documented value, PASS (RTL and the routed netlist).
+
+## BUG-205 — sigrok's dmx512 decoder misreads the bits of a correct DMX512 capture (tool)
+
+- **Where:** libsigrokdecode 0.5.3, decoder `dmx512`; found by the closeout's blind-benchmark
+  cross-check (`verify/golden-model/sigrok/blind_verify.py`, D141).
+- **Cause:** on `tb_dmx`'s pin (checked by hand: break 100 us, mark after break 18 us, the
+  start code 0x00 as 36 us of low = start bit and eight 0s, then the stop bits) the decoder
+  reported the start code as `0xF0` (bits `0 0 0 0 1 1 1 1`), the next slot (host byte 0x24)
+  as 0xDC with `Invalid stop bit`, and 1,545 invalid-bit annotations, both from a 1 ns VCD and
+  from a 10 MHz raw binary capture. Its byte reader accumulates samples between `wait()` calls
+  and compares `samplenum` with an exact expected sample, which does not hold here.
+- **Before:** `check_dmx` used `-P dmx512:dmx=tx -A dmx512`.
+- **After:** the slots are decoded by sigrok's `uart` decoder (250 kbaud, 8 data bits, 2 stop
+  bits), and the breaks (low for 88 us or more) are found from the edges and their bytes
+  dropped; DMX512's slot format is a UART frame.
+- **Test:** `blind_verify.py --only dmx`: with `dmx512`, slots `f8 6e fa f6 ...` against the
+  host's `00 24 81 09 ...` (FAIL); with `uart`, PASS: 549 slots equal to the host's, 4 breaks.
+
+## BUG-206 — the gate-level netlist simulated as all X under Icarus 12 (tool)
+
+- **Where:** the closeout's local gate-level runs (D139), with Ubuntu's Icarus 12.
+- **Cause:** the IHP `sg13cmos5l` cell models need Tiny Tapeout's Icarus 13 build, which the
+  `gl_regression` workflow installs (BUG-037); under Icarus 12 every output of the routed
+  netlist stays X (`tb_reset_reload`: 291 failures, every register read `xx`).
+- **Before:** `iverilog` (Icarus 12) for the local gate-level compile.
+- **After:** the local gate-level runs use the workflow's Icarus 13
+  (`TinyTapeout/iverilog` release v13.0, unpacked, `iverilog -B<lib>` and `vvp -M<lib>`), and
+  `pbe_v1/README.md` says so. No CI change (the workflow already does this).
+- **Test:** `tb_reset_reload` on the netlist of GDS run 43698688003: Icarus 12, 291 failures;
+  Icarus 13, PASS.
+
+## BUG-207 — timer_cosim printed the state before the clock's inputs settled (test)
+
+- **Where:** `verify/formal/timer_cosim.sv` (BUG-165's model check, D135), first version.
+- **Cause:** at each falling clock edge the bench printed the timer state and `m_edge`,
+  `m_early` and `m_once` first and changed `a_in` and `a_early` afterwards, so the printed
+  inputs were the previous clock's: the next rising edge saw different ones.
+- **Before:**
+  ```
+  @(negedge clk);
+  $fdisplay(fd, "...", ..., dut.m_edge, dut.m_early, dut.m_once, ...);
+  if (hold == 0) begin ... a_in = !a_in; end ...
+  ```
+- **After:** the inputs change first, then `#1`, then the state and the settled inputs are
+  printed.
+- **Test:** `timer_check` on CLKDIV 5, SYNC 0xD5, 200,000 clocks: before, 19,892 mismatches
+  (all at edges); after, 0.
+
+## BUG-208 — more Icarus 12 limits in the new benches (tool)
+
+- **Where:** `tb_bridge_random.sv`, `tb_reset_reload.sv` (closeout), Icarus 12.0.
+- **Cause:** (1) queue arguments of automatic tasks (`input logic [7:0] bytes[$]`) and queue
+  concatenation `c = {8'h57, a, ...}` abort `vvp` with `vthread_get_rd_context_item: Assertion
+  'running_thread && running_thread->rd_context' failed`; (2) two-dimensional unpacked arrays
+  indexed by variables (`rec[2][REC]`, `got[2][6]`) make `vvp` segfault; (3) `break` is
+  "sorry: not supported" and `for (int k = 0, moved = 0; ...)` is a syntax error; `continue`
+  in a `for` whose body also calls a task is a syntax error.
+- **Before:** the constructs above.
+- **After:** module-level queues `cq`/`dq` filled with `push_back`; one-dimensional arrays
+  indexed `n*REC+i`; a `moved` flag in the loop condition; an `if` around the loop body.
+- **Test:** both benches compile and PASS under Icarus 12 and Verilator's lint in `make test`.
+
+## BUG-209 — bridge_i2c: a read of 0 bytes could not STOP when the target's first data bit was 0 (design, program)
+
+- **Where:** `pbe_v1/programs/bridge_i2c.pbe` (D103), `'R' A 0`; found by `tb_bridge_random`
+  seed 9 (D138: `+SEED=9 +STRETCH=3600`: `16 R [52 a1 0a]: reply 00 51 56 ..., expected 00 3a
+  3b ...`), traced with sigrok's i2c decoder: after `R A1 00` the next command's bytes were
+  decoded as data *read* from the target.
+- **Cause:** once a target ACKs a read address it drives its first data bit after the ACK
+  clock. With n = 0 the program released SDA and went straight to its STOP; when that bit is 0
+  the target holds SDA low, so SDA cannot rise (no STOP), and the next command's START cannot
+  fall: the target stays in its read and the next command's bytes are lost while the
+  controller sees them ACKed (the pointer write `W A0 01 60` was ACKed and not stored). It is
+  not about stretching: the data decides (mem[0x10] = 0x11 here). `tb_bridge` 5's 0-byte read
+  passed only because its register's first bit was 1.
+- **Before:**
+  ```
+  rdata:  PULL                 ; n
+          MOV  X, OSR
+          SET  OSR, 0x00       ; the status first, then the data as it is read
+          MOV  ISR, OSR
+          PUSH
+          PIN  sda, REL        ; the target drives SDA
+  rl:     JMP  X--, rbyte
+          PIN  sda, DRV0       ; STOP ...
+  ```
+- **After:** with n = 0 one byte is clocked with SDA released, NACKed and dropped (not
+  pushed), then the STOP; the reply is still `00` (170 words, was 161):
+  ```
+          PIN  sda, REL        ; the target drives SDA
+          MOV  ISR, X          ; n = 0 (BUG-209): the target already drives its first data bit,
+          JEQ  rzero           ;   so clock one byte, NACK it and drop it before the STOP
+  rl:     JMP  X--, rbyte
+  ...
+  rzero:  SET  X, 7            ; a read of 0 bytes: 8 clocks with SDA released, nothing read
+  rz:     PIN  scl, REL
+          WAIT scl, HIGH [1]
+          PIN  scl, DRV0 [3]
+          JMP  X--, rz
+          JMP  rlast           ; NACK it (X = 0), then the STOP
+  ```
+  The header documents it; `tb_bridge_random`'s reference and `bridge_verify.py`'s model
+  expect the dropped byte (the target's pointer moves by one).
+- **Test:** new `tb_bridge` 8 (pointer to register 0x10, whose value 0x11 starts with a 0 bit,
+  `R A1 00`, then a write): before, `8 write after it: reply 02, expected 00`, `register 30 =
+  6a, expected 77`, `2 STARTs, 2 STOPs, expected 3 and 3`; after, PASS. `tb_bridge_random`
+  `+SEED=9 +STRETCH=3600`: before 3 failures, after PASS. No RTL change.
+
+## BUG-210 — tb_spimodes counted a zero-width CS# glitch of the gate-level netlist as a CS# rise (test)
+
+- **Where:** `pbe_v1/test/tb_spimodes.sv`, its peripheral model's idle-level check; found by
+  running the bench on the routed netlist (D139): `peripheral model: 6 bytes, 1 idle-level
+  errors` in each of modes 1-3 (RTL: PASS).
+- **Cause:** when the controller program first drives CS# high from released (`PIN cs, DRV1`
+  after a restart, with the pin's output register still 0), the netlist updates `uio_oe[3]`
+  and `uio_out[3]` in different delta cycles: the bench's pin `(oe & out) | ~oe` goes 1 -> 0 ->
+  1 in one time step. The check at CS# falling waited `#1` and looked at the level again (the
+  bench already said such a glitch "is not an edge"), but the check at CS# rising did not: it
+  saw SCLK still released (high) with CPOL 0 and counted an error.
+- **Before:**
+  ```
+  always @(posedge csn) if (rst_n) begin
+    #1;
+    if (csn && sclk != cpol) p_idle_err++;
+  ```
+- **After:** a rise in the same time step as a fall is ignored:
+  ```
+  always @(negedge csn) if (rst_n) begin
+    csn_fell = $realtime;
+    ...
+  always @(posedge csn) if (rst_n && $realtime != csn_fell) begin   // nor a rise ending one
+  ```
+- **Hardware note (no change):** on the chip the same instruction switches the pin's output
+  enable and level in one clock; if the enable's path is faster, a pulled-up line dips for the
+  difference (well under a nanosecond). An edge-sensitive input on a released-then-driven-high
+  line could see it. Recorded for the board bring-up (D139).
+- **Test:** `tb_spimodes` on the netlist of GDS run 43698688003 (Icarus 13): before, 3 errors
+  (one per mode); after, PASS; RTL PASS before and after.
+
+## BUG-211 — tb_mdio and tb_hdlc used variables before declaring them (test, gate level)
+
+- **Where:** `pbe_v1/test/tb_mdio.sv` (`rd_val`, `rd_ev` used in the PHY model, declared after
+  it), `pbe_v1/test/tb_hdlc.sv` (`nrzi` used in `result()`, declared after it); found when the
+  closeout compiled them for `make test-gl` (D139) with Icarus 13, which rejects it (BUG-037's
+  class). Icarus 12 accepts it, so `make test` never showed it.
+- **Before:** `logic [15:0] rd_val; event rd_ev;` after the always block that uses them;
+  `bit nrzi = 0;` after `task automatic result`.
+- **After:** both declarations moved above their first use.
+- **Test:** Icarus 13 compile for the netlist: before `Could not find variable ``rd_val''`,
+  `Unable to bind wire/reg/memory `nrzi'`; after, both compile and run; `make test` (Icarus 12)
+  PASS before and after.
+
+## BUG-212 — the hand-off's backpressure property was stated for the wrong clock (documentation)
+
+- **Where:** `docs/BRIDGE_VERIFICATION_TODO.md` 3, "Backpressure: rx_full[e] (with the link on)
+  implies tx_full[o] or a host push or a flush in that clock, or the link turned on in the last
+  clock"; found writing it as a formal property (D137).
+- **Cause:** `rx_full` is the state after the last edge; what kept the byte in the RX FIFO is
+  the previous clock's decision. With `tx_full[o]` in the previous clock and the consumer's pop
+  in it, `tx_full[o]` is 0 now while `rx_full[e]` is 1: the property as written is false on a
+  correct design (found by reasoning while writing it down; the corrected form is the one the
+  bounded check proves).
+- **Before:** the text above.
+- **After:** `verify/formal/link_properties.svh`: `if (link_en[e] && $past(link_en[e]) &&
+  rx_full[e]) assert ($past(tx_full[O] || host_txw[O] || tx_flush[O] || rx_empty[e]));` and
+  `if ($past(link_mv[e]) || $past(rx_flush[e])) assert (!rx_full[e]);` (after a move the RX
+  FIFO is never full); the hand-off file points to them.
+- **Test:** `link.sby bounded` (depth 40): PASS with the corrected form.
