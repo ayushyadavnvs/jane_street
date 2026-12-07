@@ -114,7 +114,7 @@ These are the AI's own mistakes, from the bug log and the decision records.
 | A testbench race hid a real reset bug in both line coders | Running the benches under a second simulator | BUG-102, BUG-104 |
 | A missed lint broke CI after a push | CI; the lint commands were added to the pre-push routine | BUG-114 |
 | Wrong guesses about Xilinx tools (a typed clock frequency, an MMCM output 199 ppm off) | The owner's Vivado runs | BUG-197, BUG-198 |
-| Documents went stale as the design moved (for example the PIO/PRU comparison still describes the 48 MHz, 6×4-tile design) | Review when writing the submission documents | `docs/PIO_PRU_COMPARISON.md` |
+| Documents went stale as the design moved (for example the PIO/PRU comparison described the 48 MHz, 6×4-tile design until 7 December) | Review when writing the submission documents; then updated | `docs/PIO_PRU_COMPARISON.md` |
 
 The independent verifier made mistakes too, in its own oracle (BUG-047, BUG-155); its runs
 found them and they were recorded as model errors, not design bugs.

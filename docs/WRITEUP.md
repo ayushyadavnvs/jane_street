@@ -56,9 +56,8 @@ badly:
   cannot keep USB's or Ethernet's bit timing, insert stuffed bits, or compute CRCs at line rate.
 
 The PBE sits between them, close to the RP2040's PIO and TI's PRU (compared in
-[`PIO_PRU_COMPARISON.md`](PIO_PRU_COMPARISON.md); that document predates the SRAM, 60 MHz and
-Ethernet, so its numbers are from the 48 MHz, 6×4-tile design). The rule that shaped every
-decision (D2, D28):
+[`PIO_PRU_COMPARISON.md`](PIO_PRU_COMPARISON.md)). The rule that shaped every decision (D2,
+D28):
 
 > **General hardware, protocol-specific software.** Hardware is added only for work a program
 > cannot do fast enough, and only in a form that more than one protocol uses.

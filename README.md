@@ -114,7 +114,7 @@ In `test/`: `make` runs the Tiny Tapeout cocotb test (needs `cocotb`).
   table.
 - [`docs/PIO_PRU_COMPARISON.md`](docs/PIO_PRU_COMPARISON.md): what the PBE does differently from
   the RP2040 PIO and TI's PRU-ICSS, what they do better, and what our architecture makes
-  possible (written for the 48 MHz, 6×4-tile design; the architecture comparison still holds).
+  possible.
 
 ## Tiny Tapeout
 
