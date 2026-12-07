@@ -14,9 +14,9 @@ Every item below except section 7 (the CAN gateway, not built) is done:
 | 1. Golden model | `verify/golden-model/model/top_model.py` (D136) | `link[2]`, +7/+D reads and writes, moves from pre-edge state, the suppressed host pop |
 | 2. Random differential | `make diff-link` (`run.py --link`, D136) | PASS; default profile unchanged (`make test`'s `diff N=2`) |
 | 3. Formal | `make formal FORMAL_BLOCK=link` (`link.sby`, D137) | structure and reset: k-induction PASS; conservation, backpressure (corrected, BUG-212), LINK_FILL: 40-step BMC PASS; order end to end, both directions: 32-step BMC PASS |
-| 4. Coverage bins | `link.sby cover` (19 covers, all reached) and the differential's `link_*` bins | see the closeout report |
-| 5. Mutations | `make mutate-link` (`verify/mutation/link_mutate.py`) | see the closeout report |
-| 6. Bridge | `tb_bridge_random` (in `make test`), `make stress-bridge`, `make sigrok-bridge` (D138) | found BUG-209 (0-byte read), fixed in `bridge_i2c.pbe`; terminal tolerance -3 % to about +1.5 % |
+| 4. Coverage bins | `link.sby cover` (19 covers) and the differential's `link_*` bins | all 19 covers reached |
+| 5. Mutations | `make mutate-link` (`verify/mutation/link_mutate.py`) | 4 of 5 caught by `test-link`/`diff-link`; the dropped flush gating survives them and is caught by `link.sby`'s structure properties (a counterexample in the first steps) |
+| 6. Bridge | `tb_bridge_random` (in `make test`), `make stress-bridge`, `make sigrok-bridge` (D138) | found BUG-209 (0-byte read), fixed in `bridge_i2c.pbe`; terminal baud error -3 % to +1.5 % passes, +2 % fails |
 
 The results and numbers are in `verify/golden-model/REPORT.md` ("Closeout").
 

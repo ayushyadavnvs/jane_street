@@ -863,3 +863,28 @@ is preserved. Read `evidence/round3/README.md` for source lineage and intentiona
 results. The saved receipts, not planned commands or mere completion banners, determine
 which checks passed. No claim here extends digital simulation/formal bounds to physical
 silicon or full standards compliance.
+
+# Closeout (branch `verify/closeout`, D135-D141)
+
+On `main` 1d2c64e; the RTL in `src/` is unchanged. One program bug was found and fixed
+(BUG-209, `bridge_i2c.pbe`); the other findings are in the benches, the tools and the docs
+(BUG-204-208, BUG-210-212).
+
+| Item | Command | Result |
+|---|---|---|
+| BUG-165: Manchester timer range | `make formal-timer` (D135) | the C++ timer model equals the RTL on 2,016,229 running clocks (9 CLKDIV/SYNC pairs, CLKDIV 3 to 65535), 0 mismatches; every reachable state enumerated for CLKDIV 3-6, no 24-bit wrap; `mcnt` in [-55.5, 76.3] x CLKDIV |
+| | `ethernet.sby manchester_timer` | 24-step BMC with SYNC free: PASS |
+| Link in the golden model | `make diff-link` (D136) | PASS (2 seeds x 3000 clocks); `make test`'s default differential unchanged |
+| Link formal | `make formal FORMAL_BLOCK=link` (D137) | structure and reset: k-induction PASS; conservation, backpressure, LINK_FILL: 40-step BMC PASS; order in both directions: 32-step BMC PASS; 19/19 covers reached |
+| Link mutants | `make mutate-link` | 4/5 caught by `test-link`/`diff-link`; L04 (no flush gating) caught by the link structure properties |
+| Bridge, random commands | `tb_bridge_random` (in `make test`), `make stress-bridge` (D138) | PASS; terminal baud error -3 % to +1.5 % passes, +2 % fails; 30 and 60 us stretching passes |
+| Bridge, external decoders | `make sigrok-bridge` | sigrok uart and i2c equal the Python command model |
+| Reset and reload | `tb_reset_reload` (D140) | PASS at RTL and on the routed netlist |
+| Blind benchmark | `make sigrok-blind` (D141) | DMX512, MIDI in/out, LIN, IR NEC TX/RX, Wiegand, I2S, DShot600, MDIO, SPI modes 1-3: the decoded wire equals the host's bytes |
+| Ethernet | `run_wire.py --test-module test_jitter_reproducer` | PASS (BUG-151 fixed by D101) |
+| | `make formal FORMAL_BLOCK=ethernet` | host, host_cover, host_single, crc32, crc16, manchester_cover, manchester_timer, stuff_tags, stuff_cover, flag_frames, flag_cover: PASS |
+
+**Gate level (D139).** On the netlist of GDS run 43698688003 with Tiny Tapeout's Icarus 13:
+`tb_reset_reload`, `tb_quad`, `tb_spimodes` (after BUG-210), `tb_mdio`, `tb_i2s`, `tb_hdlc`
+(after BUG-211), `tb_bridge` and `tb_can` PASS. `make test-gl` runs these, `tb_eth` and the
+five earlier benches; estimated 4.0 h in CI (28.4 s per simulated ms, run 43702535246).

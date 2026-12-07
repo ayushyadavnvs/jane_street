@@ -4103,13 +4103,14 @@ RTL clock by clock. `make formal-timer` (`verify/formal/timer_run.py`):
   line level) from the frame-start states; SYNC's match is a free input (any mid-bit
   transition may end the hunt: an over-approximation), `m_once` is computed from SYNC's repeats
   and the line level as in the RTL. Every 24-bit (25 for the threshold sums) result is checked
-  not to wrap. CLKDIV 3-6, SYNC classes none, no repeats (0x55), 11 only (0xD5), 00 only, both:
-  up to 166 million states and 705 million transitions per case, **no wrap anywhere**.
-- Ranges in units of CLKDIV: `mcnt` [-55.5, 76.3], `p_tau` [-56.3, 73.7], `m_b` [-51.0, 40.0]
+  not to wrap. SYNC classes none, no repeats (0x55), 11 only (0xD5), 00 only, both: all five at
+  CLKDIV 3-5, all but "00 only" at CLKDIV 6; up to 166 million states and 705 million
+  transitions per case, **no wrap anywhere**.
+- Ranges in units of CLKDIV: `mcnt` [-55.5, 76.3], `p_tau` [-56.3, 73.7], `m_b` [-45.0, 40.0]
   (the first, over-approximated run with `m_once` free went to 143: why `m_once` is modelled);
-  the lower bound is -56 CLKDIV + 59 exactly from CLKDIV 4 on (D101's -56 x CLKDIV); the upper
-  bounds are flat or falling with CLKDIV (76.3, 75.3, 74.6, 74.2 for SYNC 0x55) or rising
-  slowly towards them (63.0, 66.8, 68.2, 69.8 for 0xD5). A wrap needs about 128 x CLKDIV.
+  the lower bounds are D101's -56 x CLKDIV to within half a CLKDIV; the upper bounds are flat
+  or falling with CLKDIV (76.3, 75.3, 74.6, 74.2 for SYNC 0x55) or rising slowly towards them
+  (63.0, 66.8, 68.2, 69.8 for 0xD5). A wrap needs about 128 x CLKDIV.
 - `ethernet.sby` `manchester_timer` keeps D101's assertions as a 24-step BMC with SYNC free.
 
 **Why not induction.** The reachable set is not convex: high `m_b` only comes with late
@@ -4183,18 +4184,17 @@ random command sequences (writes of 0-12 bytes, also into the protected register
 reads of 0-12, absent addresses, probes, unknown command bytes), each reply checked against a
 reference written in the bench from the command format in `bridge_i2c.pbe`'s header, and the
 target's 256 registers compared at the end; `+PPM` (terminal baud error) and `+STRETCH`
-(target clock stretching). 25 commands in `make test`; `make stress-bridge` runs 40-50
-commands at -3, -2, +0.5, +1, +1.5 % and 30/60 us stretches. (2) `make sigrok-bridge`
+(target clock stretching). 25 commands in `make test`; `make stress-bridge` runs 40 commands
+each at -3 % and +1.5 % baud error and at 30 and 60 us stretches. (2) `make sigrok-bridge`
 (`bridge_verify.py`): the same bench with `+VCD`; sigrok's `uart` decodes the terminal's
 commands and the chip's replies, sigrok's `i2c` the bus, and a Python model of the command
 format (and of a register target) gives the expected I2C transactions (address, data,
 ACK/NACK) and replies. It found BUG-209.
 
-**Limits found (not changed).** The terminal's baud tolerance is asymmetric: engine 0's tick is
-1/16 bit at CLKDIV 32, 1.4 % slow, and its start-bit detection is up to 3 ticks late, so a
-terminal more than about 1.5 % fast (2.9 % relative) loses bits; down to 3 % slow passes. A
-terminal at 115200 needs to be within about -3 / +1.5 %. Stretching does not matter for
-commands of up to 12 bytes (the path holds 32).
+**Measured limits (not changed).** Terminal baud error, 50 random commands each: -3, -2, +0.5,
++1 and +1.5 % pass; +2 and +3 % fail (bits lost). The tolerance is asymmetric because engine
+0's tick (1/16 bit at CLKDIV 32) is 1.4 % slow and its start-bit detection is up to 3 ticks
+late. Target clock stretching of 30 and 60 us per stretch (two per byte) passes.
 
 ## D139. More benches on the routed netlist, with their time estimated from RTL
 
@@ -4253,14 +4253,3 @@ host protocol; the benches' own models are not used.
 **Alternatives.** Adding dumps to each bench (`PBE_SIGROK`, as `proto2_verify.py` does: more
 edits to benches that pass); the third-party cocotb bus models (none of these eight protocols
 is among them).
-
-## D142. The closeout coverage campaign: every bench, before and after
-
-**Decision.** `verify/coverage/run.py` runs, besides the 18 benches it had, the 18 that came
-after it (`NEW_BENCHES`: link, bridge, bridge_random, reset_reload, the D84-D88 protocols and
-the blind benchmark); `summarize.py --exclude ... --tag` merges a subset, so "before" (the
-old bench set on the same RTL) and "after" are measured in one campaign. Every missed line,
-branch and expression of the RTL is listed in the report with a test that hits it or the
-reason it cannot be hit; toggles are summarized per signal group.
-
-**Alternatives.** A second full campaign for "before" (two hours more for the same numbers).

@@ -3992,7 +3992,7 @@ fails. Unknown mismatches remain FAIL. Stock external code and RTL are unchanged
   state with `mcnt` = -100 and `m_b` = 0 at CLKDIV 3, inside every such template that holds the
   reachable values, steps outside it), and ABC's PDR found no invariant in 30 minutes (CLKDIV
   3-7 or any). Instead every reachable state is enumerated (`verify/formal/timer_reach.cpp`)
-  for CLKDIV 3-6 and every SYNC class, with a C++ transcription of the timer checked clock by
+  for CLKDIV 3-6 and the SYNC classes (all five at 3-5, four at 6), with a C++ transcription of the timer checked clock by
   clock against the RTL (`timer_check`, 0 mismatches in 2.0 million running clocks over 9
   CLKDIV/SYNC pairs from 3 to 65535): no state wraps; `mcnt` stays in [-55.5, 76.3] x CLKDIV
   (the overflow needs about 128 x). `ethernet.sby` `manchester_timer` is now a 24-step BMC with

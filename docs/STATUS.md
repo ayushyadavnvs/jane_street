@@ -2,7 +2,7 @@
 
 The starting point for anyone (person or AI session) picking up the work. Read `CLAUDE.md` first,
 then this file. Details live in `docs/DESIGN_DECISIONS.md` (the why), `docs/BUG_LOG.md` (every bug)
-and `verify/golden-model/REPORT.md` (the verification record). Last updated 2026-11-30.
+and `verify/golden-model/REPORT.md` (the verification record). Last updated 2026-12-07.
 
 ## The project
 
@@ -54,14 +54,16 @@ and `verify/golden-model/REPORT.md` (the verification record). Last updated 2026
 | `learn/notes` | 709b06a | The owner's learning notes from the tutor session. Not for merging. |
 | `feature/fpga` | (this change) | FPGA prototype (`fpga/`) and host software (`host/`), D117-D129, BUG-188-196. No change to `src/`. Waiting for the owner's review and the first Vivado build. |
 
-Nothing is waiting to be merged.
+| `verify/closeout` | see `git log` | Closeout verification (D135-D141, BUG-204-212): link and bridge, BUG-165, reset and reload, gate-level benches, blind-benchmark decoders. One program fix (BUG-209); `src/` unchanged. Waiting for the owner's review. |
+
+`verify/closeout` is waiting to be merged.
 
 ## Open issues
 
 - **60 MHz timing:** met, with only +0.24 ns of setup slack at the slow corner. Watch it on every
   GDS run.
-- **BUG-165:** the formal induction proof of the Manchester receive timer's range is incomplete
-  (simulation and bounded checks pass). For the next verification round.
+- **BUG-165:** closed by exhaustive enumeration with a model checked against the RTL (D135,
+  `make formal-timer`): no reachable state wraps.
 - **Ethernet limits** (documented in the round-3 report): a worst-case full-duplex 1514-byte frame
   full of escaped bytes exceeds the quad host port's bandwidth; the host must keep the TX FIFO fed
   (a 30 µs stall corrupts the frame, and it is reported). No analog/compliance testing yet.
@@ -75,9 +77,15 @@ Nothing is waiting to be merged.
   `fpga/README.md` is the bring-up plan.
 - **Not yet done:** the FPGA bring-up with real devices; the final submission package.
 
+## Closeout verification (`verify/closeout`)
+
+Results in `verify/golden-model/REPORT.md` ("Closeout"). `make test-gl` now runs 14 benches
+(about 4 h estimated, D139); the next `gds` run's `gl_regression` is its first run in CI.
+
 ## Plan, in order (one background session at a time)
 
-1. Verification of the FIFO link and the bridge (`docs/BRIDGE_VERIFICATION_TODO.md`).
+1. Verification of the FIFO link and the bridge (`docs/BRIDGE_VERIFICATION_TODO.md`): done on
+   `verify/closeout` (D136-D138).
 2. CAN-to-CAN gateway: not planned (owner, 15 November); its design stays in
    `docs/BRIDGE_VERIFICATION_TODO.md` §7.
 3. **Owner to decide: ISA upgrades from the benchmark's limits** (`docs/GENERALITY.md`), as
