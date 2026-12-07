@@ -97,7 +97,7 @@ tr.added td:first-child { color: var(--new); }
     <h2>1 · The whole chip</h2>
     <figure>
       <div class="scroll">
-        <svg viewBox="0 0 1012 680" role="img" aria-label="Top-level block diagram: a host loads each engine's program SRAM and exchanges bytes over a one- or four-lane SPI port; two engines each run from their own SRAM, see separate windows of 8 shared flags, talk to host FIFOs, and drive eight bidirectional pins through a pin mux, reading them back through input synchronizers.">
+        <svg viewBox="0 0 1012 680" role="img" aria-label="Top-level block diagram: a host loads each engine's program SRAM and exchanges bytes over a one- or four-lane SPI port; two engines each run from their own SRAM, see separate windows of 8 shared flags, talk to host FIFOs (and, through an optional link, to each other's FIFOs), and drive eight bidirectional pins through a pin mux, reading them back through input synchronizers.">
           <defs>
             <marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mc" d="M0 0L10 5L0 10z"/></marker>
             <marker id="ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="md" d="M0 0L10 5L0 10z"/></marker>
@@ -187,8 +187,15 @@ tr.added td:first-child { color: var(--new); }
           <!-- host -> program SRAMs -->
           <path class="wc" d="M335 282H490V241H510" marker-end="url(#ac)"/>
           <path class="wc" d="M490 282V363H510" marker-end="url(#ac)"/>
-          <text class="xs lc" x="412" y="275" text-anchor="middle">load program</text>
-          <text class="s" x="412" y="298" text-anchor="middle">PM_ADDR_H: engine</text>
+          <text class="xs lc" x="342" y="275">load program</text>
+          <text class="s" x="342" y="298">PM_ADDR_H: engine</text>
+
+          <!-- engine-to-engine link (D102): E0's RX FIFO into E1's TX FIFO, and E1's RX into E0's TX -->
+          <path class="wn" d="M458 172V430" marker-end="url(#an)"/>
+          <path class="wn" d="M470 430V172" marker-end="url(#an)"/>
+          <text class="xs ln" x="450" y="188" text-anchor="end">link (off at reset):</text>
+          <text class="xs ln" x="450" y="202" text-anchor="end">RX0 → TX1, RX1 → TX0</text>
+          <text class="xs ln" x="450" y="400" text-anchor="end">32-byte path, no host</text>
 
           <!-- host -> registers -->
           <path class="wc" d="M220 352V614H510" marker-end="url(#ac)"/>
@@ -257,8 +264,8 @@ tr.added td:first-child { color: var(--new); }
           <text class="s" x="936" y="390" text-anchor="middle">74HC595/165</text>
         </svg>
       </div>
-      <div class="legend"><span><i class="c"></i>control / instructions</span><span><i class="d"></i>data bytes and bits</span><span><i class="p"></i>physical pins</span><span><i class="n"></i>added after the first design: SRAM, CRC-32, line coding, CAN, quad host port</span></div>
-      <figcaption>The host writes each engine's program into that engine's own SRAM (<code>PM_ADDR_H</code> selects the engine), streams bytes through each engine's FIFOs, and sets or clears single flags with <code>FLAG_SET</code> / <code>FLAG_CLR</code>. In quad mode (<code>HOSTCFG</code>) it moves 4 bits per SCK each way, enough to stream 10BASE-T frames. Each engine sees 4 of the 8 flags from its <code>FLAG_BASE</code> (by default engine 0 has 0–3 and engine 1 has 4–7), so two protocols run side by side and can signal each other. Any pin can belong to either engine.</figcaption>
+      <div class="legend"><span><i class="c"></i>control / instructions</span><span><i class="d"></i>data bytes and bits</span><span><i class="p"></i>physical pins</span><span><i class="n"></i>added after the first design: SRAM, CRC-32, line coding, CAN, quad host port, FIFO link</span></div>
+      <figcaption>The host writes each engine's program into that engine's own SRAM (<code>PM_ADDR_H</code> selects the engine), streams bytes through each engine's FIFOs, and sets or clears single flags with <code>FLAG_SET</code> / <code>FLAG_CLR</code>. In quad mode (<code>HOSTCFG</code>) it moves 4 bits per SCK each way, enough to stream 10BASE-T frames. Each engine sees 4 of the 8 flags from its <code>FLAG_BASE</code> (by default engine 0 has 0–3 and engine 1 has 4–7), so two protocols run side by side and can signal each other. The optional link (<code>LINK</code>, off at reset) chains one engine's RX FIFO into the other engine's TX FIFO, so one protocol can feed another with no host in the data path (the UART ↔ I2C bridge). Any pin can belong to either engine.</figcaption>
     </figure>
   </section>
 

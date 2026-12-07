@@ -89,8 +89,8 @@ bits, D37), or for one protocol feeding another through the link (D102).
 ![Top-level block diagram](figures/chip.svg)
 
 *Figure 1. The chip. Purple marks hardware added after the first design for USB, CAN and
-Ethernet. Not drawn: the engine-to-engine link (D102), which chains engine e's RX FIFO into the
-other engine's TX FIFO. Source: `diagrams/pbe-diagrams.html`; the SVGs in `docs/figures/` are
+Ethernet, and the engine-to-engine link (D102), which chains engine e's RX FIFO into the other
+engine's TX FIFO. Source: `diagrams/pbe-diagrams.html`; the SVGs in `docs/figures/` are
 extracted from it by `docs/figures/extract.py`.*
 
 - **Pins.** `ui_in[0..5]`: the host port (SCK, CS_n, D0-D3). `uo_out[0..3]`: MISO (Q0-Q3 in quad

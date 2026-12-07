@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1012" height="680" viewBox="0 0 1012 680" role="img" aria-label="Top-level block diagram: a host loads each engine's program SRAM and exchanges bytes over a one- or four-lane SPI port; two engines each run from their own SRAM, see separate windows of 8 shared flags, talk to host FIFOs, and drive eight bidirectional pins through a pin mux, reading them back through input synchronizers."><style>text { font-family: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 12px; fill: #18211d; }
+<svg xmlns="http://www.w3.org/2000/svg" width="1012" height="680" viewBox="0 0 1012 680" role="img" aria-label="Top-level block diagram: a host loads each engine's program SRAM and exchanges bytes over a one- or four-lane SPI port; two engines each run from their own SRAM, see separate windows of 8 shared flags, talk to host FIFOs (and, through an optional link, to each other's FIFOs), and drive eight bidirectional pins through a pin mux, reading them back through input synchronizers."><style>text { font-family: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 12px; fill: #18211d; }
 .t { font-family: "Archivo", "Helvetica Neue", Arial, sans-serif; font-size: 14px; font-weight: 600; }
 .s { font-size: 11px; fill: #5d6b65; }
 .xs { font-size: 10.5px; }
@@ -104,8 +104,15 @@
           <!-- host -> program SRAMs -->
           <path class="wc" d="M335 282H490V241H510" marker-end="url(#ac)"/>
           <path class="wc" d="M490 282V363H510" marker-end="url(#ac)"/>
-          <text class="xs lc" x="412" y="275" text-anchor="middle">load program</text>
-          <text class="s" x="412" y="298" text-anchor="middle">PM_ADDR_H: engine</text>
+          <text class="xs lc" x="342" y="275">load program</text>
+          <text class="s" x="342" y="298">PM_ADDR_H: engine</text>
+
+          <!-- engine-to-engine link (D102): E0's RX FIFO into E1's TX FIFO, and E1's RX into E0's TX -->
+          <path class="wn" d="M458 172V430" marker-end="url(#an)"/>
+          <path class="wn" d="M470 430V172" marker-end="url(#an)"/>
+          <text class="xs ln" x="450" y="188" text-anchor="end">link (off at reset):</text>
+          <text class="xs ln" x="450" y="202" text-anchor="end">RX0 → TX1, RX1 → TX0</text>
+          <text class="xs ln" x="450" y="400" text-anchor="end">32-byte path, no host</text>
 
           <!-- host -> registers -->
           <path class="wc" d="M220 352V614H510" marker-end="url(#ac)"/>
