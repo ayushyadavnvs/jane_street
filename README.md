@@ -1,7 +1,9 @@
-# Jane Street protocol emulator ASIC
+# Programmable Bit Engine: a protocol-emulator chip
 
 Entry for the Jane Street protocol emulator ASIC competition (Tiny Tapeout, IHP CMOS5L 130 nm,
-8×4 tiles, due 18 January 2027).
+8×4 tiles, 60 MHz). Two programmable engines run 27 protocols, from UART and I2C to USB and
+10BASE-T Ethernet, as programs loaded at run time; line coding, CRC and timing are shared
+hardware that any program can use.
 
 **Start here:**
 [`docs/WRITEUP.md`](docs/WRITEUP.md) (the write-up: architecture, instruction set, the generality
@@ -23,7 +25,7 @@ in about five minutes, then the FPGA and the demo board) ·
 | `site/` | The project website (D105): `site/build.py` builds it from this repository and the latest GDS run; the `pages` workflow publishes it to GitHub Pages with the 3D layout viewer |
 | `verify/` | Independent verification (D63, D64): the golden model, differential, sigrok and bus-model checks (`verify/golden-model/`, with the reports and evidence), formal properties, reference vectors, coverage, stress and mutation testing; run from `pbe_v1/` with `make` |
 | `macros/` | The program memory's SRAM macro (D62, D82): IHP's views and simulation model; the flow steps are in `docs/SRAM_8x4_FLOW_STEPS.md` |
-| `docs/STATUS.md` | Where the project stands: what `main` contains, open branches and issues, the plan |
+| `docs/STATUS.md` | The design as frozen: what it contains, layout results, verification summary |
 | `ihp_lib/` | IHP sg13g2 standard-cell timing libraries, used by `make synth` and `make timing` |
 
 ## Protocols: 27 implemented and tested
