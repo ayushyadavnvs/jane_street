@@ -17,6 +17,7 @@ COV = GM.parent / 'coverage'                 # verify/coverage (Verilator covera
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--ethernet',action='store_true',help='opt-in D89-D94 modes; preserve the historical default schedule')
+    p.add_argument('--link',action='store_true',help='opt-in D102 link profile (LINK writes, FIFO-heavy programs)')
     p.add_argument('--n',type=int,default=4,help='number of reproducible random program seeds')
     p.add_argument('--seed',type=lambda x:int(x,0),default=0x504245)
     p.add_argument('--start-index',type=int,default=0,help='retain the original global-index stimulus when replaying a seed')
@@ -40,6 +41,7 @@ def main():
             a.source_dir=module.prepare()
 
     os.environ['PBE_ETHERNET']='1' if a.ethernet else '0'
+    os.environ['PBE_LINK']='1' if a.link else '0'
     os.environ['PBE_TWO_STATE']='1' if a.sim=='verilator' else '0'
     coverage_output=(a.coverage_output or build/'coverage.dat').resolve()
 
@@ -49,7 +51,7 @@ def main():
     build.mkdir(parents=True,exist_ok=True)
     tracked=[*sorted(a.source_dir.resolve().glob('*.sv')),
              *sorted((GM/'model').glob('*.py')),*sorted((GM/'differential').glob('*.py'))]
-    manifest=dict(start_index=a.start_index,seed=a.seed,seeds=a.n,cycles=a.cycles,ethernet=a.ethernet,
+    manifest=dict(start_index=a.start_index,seed=a.seed,seeds=a.n,cycles=a.cycles,ethernet=a.ethernet,link=a.link,
                   python=platform.python_version(),simulator=a.sim,
                   clock_period_ps=16668 if a.ethernet else 20832,
                   inputs={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in tracked})

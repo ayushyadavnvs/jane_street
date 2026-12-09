@@ -279,6 +279,23 @@ module tb_bridge;
     mem_is(8'h20, 8'h9C, "7 slow write");
     $display("7: a command typed slowly (SCL held low between its bytes), the next sent as its reply ended");
 
+    // 8. a read of 0 bytes from a register whose first bit is 0 (BUG-209): after the address's
+    // ACK the target drives that bit, so the controller must clock a byte (and NACK it) before
+    // it can STOP; the next command must then work normally
+    s0 = n_start; p0 = n_stop;
+    uart_send(8'h57); uart_send(8'hA0); uart_send(8'h01); uart_send(8'h10);   // pointer 0x10 (0x11)
+    exp_q.push_back(8'h00);
+    expect_reply("8 pointer to 10");
+    uart_send(8'h52); uart_send(8'hA1); uart_send(8'h00);
+    exp_q.push_back(8'h00);
+    expect_reply("8 read 0 bytes, first bit 0");
+    uart_send(8'h57); uart_send(8'hA0); uart_send(8'h02); uart_send(8'h30); uart_send(8'h77);
+    exp_q.push_back(8'h00);
+    expect_reply("8 write after it");
+    mem_is(8'h30, 8'h77, "8 write after a 0-byte read");
+    check(n_start - s0 == 3 && n_stop - p0 == 3, $sformatf("8: %0d STARTs, %0d STOPs, expected 3 and 3", n_start - s0, n_stop - p0));
+    $display("8: a 0-byte read of a register starting with a 0 bit, then a write: STOP and START both seen");
+
     check(frame_errors == 0, $sformatf("UART: %0d framing errors", frame_errors));
     check(host_after == 0, $sformatf("the host made %0d transactions after setup", host_after));
     check(n_stretch > 0, "I2C: the target never stretched SCL");

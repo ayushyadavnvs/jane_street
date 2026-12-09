@@ -128,7 +128,7 @@ IMAGES := link bridge conc ow modbus nop uart spi mixed ws2812 spi_periph i2c_ta
 
 # A variable declared with an initializer inside a procedural block is static: the initializer
 # runs once, at time 0, not each time the block runs (BUG-023). Icarus only warns, so fail on it.
-LINT = cd test && for tb in tb_link tb_bridge tb_fetch tb_page tb_usb tb_proto tb_pbe tb_can tb_debug tb_ps2 tb_gpio tb_la tb_qspi tb_hdlc tb_quad tb_eth tb_dmx tb_midi tb_lin tb_ir tb_wiegand tb_i2s tb_dshot tb_mdio tb_spimodes tb_rates; do \
+LINT = cd test && for tb in tb_link tb_bridge tb_bridge_random tb_reset_reload tb_fetch tb_page tb_usb tb_proto tb_pbe tb_can tb_debug tb_ps2 tb_gpio tb_la tb_qspi tb_hdlc tb_quad tb_eth tb_dmx tb_midi tb_lin tb_ir tb_wiegand tb_i2s tb_dshot tb_mdio tb_spimodes tb_rates; do \
 	  if iverilog -g2012 -o /dev/null $$tb.sv can_ref_node.sv $(DEBUG_MODELS) $(PROTO2_MODELS) eth_model.sv $(TOP) 2>&1 | grep "Static variable initialization"; then exit 1; fi; done; \
 	  for tb in tb_engine_restart tb_engine_ops tb_line; do \
 	  if iverilog -g2012 -o /dev/null $$tb.sv $(ENG) 2>&1 | grep "Static variable initialization"; then exit 1; fi; done
@@ -165,6 +165,7 @@ test: test-manchester-idle $(IMAGES:%=test/%_image.hex) test/ops_image.hex test/
 	cd test && iverilog -g2012 -o sim.vvp tb_pbe.sv $(TOP) && vvp -n sim.vvp
 	cd test && iverilog -g2012 -o can.vvp tb_can.sv can_ref_node.sv $(TOP) && vvp -n can.vvp
 	cd test && iverilog -g2012 -o debug.vvp tb_debug.sv $(DEBUG_MODELS) $(TOP) && vvp -n debug.vvp
+	cd test && iverilog -g2012 -o reset_reload.vvp tb_reset_reload.sv $(TOP) && vvp -n reset_reload.vvp
 	$(MAKE) test-link
 	$(MAKE) test-proto2
 	$(MAKE) test-blind
@@ -227,6 +228,31 @@ test-eth: test/eth_image.hex
 test-link: test/link_image.hex test/bridge_image.hex
 	cd test && iverilog -g2012 -o link.vvp tb_link.sv $(TOP) && vvp -n link.vvp
 	cd test && iverilog -g2012 -o bridge.vvp tb_bridge.sv $(TOP) && vvp -n bridge.vvp
+	cd test && iverilog -g2012 -o bridge_random.vvp tb_bridge_random.sv $(TOP) && vvp -n bridge_random.vvp +SEED=1 +CMDS=25 > bridge_random.log; \
+	  s=$$?; grep -v '^CMD\|^REPLY' bridge_random.log; test $$s -eq 0 && grep -q '^PASS' bridge_random.log
+
+# The link's opt-in checks (BRIDGE_VERIFICATION_TODO.md): the random differential's link profile,
+# the bridge's random commands under terminal baud error and target stretching, sigrok's uart
+# and i2c decoders on the bridge's pins, and the link mutants.
+LINK_N ?= 2
+LINK_CYCLES ?= 3000
+.PHONY: diff-link stress-bridge sigrok-bridge mutate-link
+diff-link:
+	$(PYTHON) $(GM)/differential/run.py --link --n $(LINK_N) --seed $(SEED) --cycles $(LINK_CYCLES) --build-dir build/diff_link
+stress-bridge: test/bridge_image.hex
+	cd test && iverilog -g2012 -o bridge_random.vvp tb_bridge_random.sv $(TOP)
+	cd test && for a in "+SEED=11 +PPM=15000" "+SEED=12 +PPM=-30000" "+SEED=13 +STRETCH=1800" "+SEED=14 +STRETCH=3600" "+SEED=9 +STRETCH=3600"; do \
+	  vvp -n bridge_random.vvp +CMDS=40 $$a > bridge_stress.log; s=$$?; grep -v '^CMD\|^REPLY' bridge_stress.log | tail -3; \
+	  test $$s -eq 0 && grep -q '^PASS' bridge_stress.log || exit 1; done
+sigrok-bridge:
+	$(PYTHON) $(GM)/sigrok/bridge_verify.py --sigrok-cli "$(SIGROK_CLI)"
+# the blind benchmark's protocols (D141) through sigrok's stock decoders (and a DShot and an NEC
+# decoder written from their specifications), against the host's FIFO bytes
+.PHONY: sigrok-blind
+sigrok-blind:
+	$(PYTHON) $(GM)/sigrok/blind_verify.py --sigrok-cli "$(SIGROK_CLI)"
+mutate-link:
+	$(PYTHON) ../verify/mutation/link_mutate.py
 
 # The quad host port (D89): tb_quad (modes, pins, recovery, a program load and a UART loopback),
 # and the logic analyser bench with its whole host side in quad mode (+QUAD, tb_host.svh).
@@ -330,6 +356,18 @@ test-gl: $(IMAGES:%=test/%_image.hex) test/fetch_image.hex
 	cd test && iverilog -g2012 $(GL_FLAGS) -o proto_gl.vvp tb_proto.sv $(GL_SRC) && vvp -n proto_gl.vvp
 	cd test && iverilog -g2012 $(GL_FLAGS) -o usb_gl.vvp tb_usb.sv $(GL_SRC) && vvp -n usb_gl.vvp
 	cd test && iverilog -g2012 $(GL_FLAGS) -o sim_gl.vvp tb_pbe.sv $(GL_SRC) && vvp -n sim_gl.vvp
+	# closeout (D139): reset from unknown flip-flops, the CAN coder, Ethernet (negedge sampler,
+	# CRC-32, Manchester), the link through the bridge, the quad port, HDLC and three blind-
+	# benchmark programs with exact timing. Estimated 64 min more (28.4 s per simulated ms).
+	cd test && iverilog -g2012 $(GL_FLAGS) -o reset_reload_gl.vvp tb_reset_reload.sv $(GL_SRC) && vvp -n reset_reload_gl.vvp
+	cd test && iverilog -g2012 $(GL_FLAGS) -o quad_gl.vvp tb_quad.sv $(GL_SRC) && vvp -n quad_gl.vvp
+	cd test && iverilog -g2012 $(GL_FLAGS) -o spimodes_gl.vvp tb_spimodes.sv $(GL_SRC) && vvp -n spimodes_gl.vvp
+	cd test && iverilog -g2012 $(GL_FLAGS) -o mdio_gl.vvp tb_mdio.sv $(GL_SRC) && vvp -n mdio_gl.vvp
+	cd test && iverilog -g2012 $(GL_FLAGS) -o i2s_gl.vvp tb_i2s.sv $(GL_SRC) && vvp -n i2s_gl.vvp
+	cd test && iverilog -g2012 $(GL_FLAGS) -o hdlc_gl.vvp tb_hdlc.sv hdlc_model.sv $(GL_SRC) && vvp -n hdlc_gl.vvp
+	cd test && iverilog -g2012 $(GL_FLAGS) -o bridge_gl.vvp tb_bridge.sv $(GL_SRC) && vvp -n bridge_gl.vvp
+	cd test && iverilog -g2012 $(GL_FLAGS) -o can_gl.vvp tb_can.sv can_ref_node.sv $(GL_SRC) && vvp -n can_gl.vvp
+	cd test && iverilog -g2012 $(GL_FLAGS) -o eth_gl.vvp tb_eth.sv eth_model.sv $(GL_SRC) && vvp -n eth_gl.vvp
 
 # Synthesis of the default build. The SRAM macros are black boxes (src/sram_bb.v), so the
 # area is the standard cells only (the macros add 2 x 28,127 um2, from the LEF). The macros'
@@ -448,6 +486,13 @@ FORMAL_ARGS ?=
 .PHONY: formal
 formal:
 	$(PYTHON) $(V)/formal/run.py --block $(FORMAL_BLOCK) --jobs $(FORMAL_JOBS) $(FORMAL_ARGS)
+
+# BUG-165: the Manchester timer's range by exhaustive enumeration, its model checked against
+# the RTL clock by clock (verify/formal/timer_run.py); TIMER_PERIODS=3,4,5,6 for more
+TIMER_PERIODS ?= 3,4,5
+.PHONY: formal-timer
+formal-timer:
+	$(PYTHON) $(V)/formal/timer_run.py --periods $(TIMER_PERIODS)
 
 # Independent library/catalogue packet checks; install their pinned requirements explicitly.
 .PHONY: test-crc-vectors test-protocol-vectors

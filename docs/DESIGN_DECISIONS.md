@@ -4086,3 +4086,170 @@ are separate from `make test` in `pbe_v1/` (the chip's suite, 42 minutes): they 
 infrastructure around the chip, and the chip's suite stays the gate for the RTL. `pbe_v1/Makefile`
 has `make test-host` and `make test-fpga` that call them, and CI runs both in a second job
 (`.github/workflows/regression.yaml`, job `fpga-host`).
+
+## D135. BUG-165: the Manchester timer's range by exhaustive enumeration, not induction
+
+**Decision.** The range of D101's bit timer (`mcnt`, `p_tau`, `m_b`, `m_t` in `pbe_line`) is
+established by enumerating every reachable timer state for a given CLKDIV, with a C++
+transcription of the timer (`verify/formal/timer_step.h`) that is itself checked against the
+RTL clock by clock. `make formal-timer` (`verify/formal/timer_run.py`):
+- `timer_cosim.sv` + `timer_check.cpp`: `pbe_line` in Manchester mode on a random line
+  (holds near multiples of half a bit, short and long ones, edges early or late by half a
+  clock); from every RTL state with the receiver running, the model's next state must equal
+  the RTL's, including `m_once` and carrier loss. 9 CLKDIV/SYNC pairs (3 with SYNC 0x00 and
+  0x55, 4 and 5 with 0xD5, 7 with 0x33, 9 with 0xFF, 40, 1000, 65535): 2.0 million running
+  clocks, 0 mismatches.
+- `timer_reach.cpp`: breadth-first over (mcnt, p_tau, m_b, m_t, p_v, p_force, m_gear, hunting,
+  line level) from the frame-start states; SYNC's match is a free input (any mid-bit
+  transition may end the hunt: an over-approximation), `m_once` is computed from SYNC's repeats
+  and the line level as in the RTL. Every 24-bit (25 for the threshold sums) result is checked
+  not to wrap. SYNC classes none, no repeats (0x55), 11 only (0xD5), 00 only, both: all five at
+  CLKDIV 3-5, all but "00 only" at CLKDIV 6; up to 166 million states and 705 million
+  transitions per case, **no wrap anywhere**.
+- Ranges in units of CLKDIV: `mcnt` [-55.5, 76.3], `p_tau` [-56.3, 73.7], `m_b` [-45.0, 40.0]
+  (the first, over-approximated run with `m_once` free went to 143: why `m_once` is modelled);
+  the lower bounds are D101's -56 x CLKDIV to within half a CLKDIV; the upper bounds are flat
+  or falling with CLKDIV (76.3, 75.3, 74.6, 74.2 for SYNC 0x55) or rising slowly towards them
+  (63.0, 66.8, 68.2, 69.8 for 0xD5). A wrap needs about 128 x CLKDIV.
+- `ethernet.sby` `manchester_timer` keeps D101's assertions as a 24-step BMC with SYNC free.
+
+**Why not induction.** The reachable set is not convex: high `m_b` only comes with late
+pending edges, so the box that holds every reachable value also holds states such as `mcnt` =
+-100 with `m_b` = 0 (CLKDIV 3) whose successors leave it. Template invariants over 14
+directions (c, t, b, T and their sums and differences, per mode), fitted from the exact sets at
+CLKDIV 3-6 and checked by Z3 for any CLKDIV, gave such counterexamples to induction; ABC's PDR
+ran 30 minutes (CLKDIV 3-7, and any) without converging. A parametric proof needs a
+non-convex invariant (for example a piecewise bound of `p_tau` against `m_b`) and was not
+found.
+
+**What it does not cover.** CLKDIV above 6 is covered by the clock-by-clock model check (to
+65535) and the trend, not by enumeration; a CLKDIV changed in the middle of a frame (the
+constants follow it, `m_t` and `m_5n` one clock late) is not covered: the host changes CLKDIV
+only while the receiver is idle (README). Periods under 4 are not meaningful (D90).
+
+**Alternatives.** Induction with a hand invariant (above); k-induction (the counterexamples
+are long chains of unreachable states); bounded model checking alone (a frame is thousands of
+clocks at large CLKDIV).
+
+## D136. The engine-to-engine link in the golden model and the random differential
+
+**Decision.** `top_model.py` models D102 from the hand-off's specification
+(`BRIDGE_VERIFICATION_TODO.md` 1): `link[2]`, the writes of +7 (bit 0 on, bit 1 flushes e's RX
+FIFO and the other's TX FIFO), the reads of +7 and second-page +D, and per direction a move
+from pre-edge state (`link and not rx.empty and not tx.full and not host push of that TX FIFO
+and no flush of either end`, the mark-aware full), the host's pop suppressed while linked.
+The random differential has an opt-in profile, `make diff-link` (`run.py --link`): FIFO-heavy
+programs (echo, PULL NOWAIT, MARK ... REWIND blocks with random delays) on most seeds, `LINK`
+writes with random values including the flush bit every 37 clocks, host pushes and pops of the
+FIFOs, `TX_FLUSH` and CTRL flushes, reads of +7/+D, and the end-state reads of 0x17, 0x27, 0x3D,
+0x4D; functional bins counted from the model (`link_mv`, the path full, host-wins, the
+suppressed pop, flush while ready, a held mark, link off while non-empty, a ring, fills 0/16).
+The default profile is unchanged (`make test`'s `diff N=2` gives the same clocks).
+
+**Alternatives.** A separate link-only model (the top-level model already has the FIFOs and
+the host port, and the link is a few lines between them); random `LINK` writes in the default
+profile (it must keep describing the default configuration, D102).
+
+## D137. Formal checks of the link: the real FIFOs and glue with free neighbours
+
+**Decision.** `verify/formal/link.sby` (`make formal FORMAL_BLOCK=link`): `link_prepare.py`
+appends `link_properties.svh` to a copy of `tt_um_pbe` and replaces the host port, both engines
+and the program memory with stubs generated from their real port lists whose outputs are free
+(`anyseq`): any register write or read in any clock, any PUSH/PULL/MARK/REWIND. The four
+`pbe_fifo` instances and the link glue are the RTL. D90's falling-edge pin register is clocked
+on the rising edge in the copy (it feeds only the stubbed Manchester receivers).
+- `structure` (k-induction, proven): a move needs a byte, room and no flush of either end;
+  never two pushes into one TX FIFO; never a move and a host pop of one RX FIFO; off is off
+  (with the link off the FIFO ports equal the pre-D102 expressions of 3cca934); no host pop
+  while linked; after reset every register at its reset value and no engine runs before a
+  CTRL write sets its run bit (D140).
+- `bounded` (ABC bmc3, 40 steps): conservation (a move takes one byte out of the RX FIFO and
+  puts one into the TX FIFO; the path's length changes only by pushes, pops and flushes),
+  backpressure in its corrected form (BUG-212), `LINK_FILL` = the two counts, at most 32.
+- `order0`/`order1` (bmc3, 32 steps): an engine pushes 0, 1, 2, ...; with no flush, no host
+  access to that path and no MARK/REWIND on the consumer, the consumer pops exactly 0, 1, 2, ...
+  while the link is turned on and off at any time.
+- `cover`: every coverage bin of the hand-off's section 4 is reached (19 covers).
+yices stalled from about step 13 on the bounded tasks; ABC's bmc3 reaches 40.
+
+**Alternatives.** A harness over the extracted FIFOs and a copy of the glue (it would not check
+the RTL's glue); real engines (the state space of two engines and their memories); induction
+for conservation and order (it needs the FIFOs' internal invariants, which `fifo.sby` proves
+separately).
+
+## D138. Independent checks of the UART <-> I2C bridge
+
+**Decision.** (1) `tb_bridge_random`: `tb_bridge`'s terminal and I2C target models driven by
+random command sequences (writes of 0-12 bytes, also into the protected registers 0xF0-0xFF,
+reads of 0-12, absent addresses, probes, unknown command bytes), each reply checked against a
+reference written in the bench from the command format in `bridge_i2c.pbe`'s header, and the
+target's 256 registers compared at the end; `+PPM` (terminal baud error) and `+STRETCH`
+(target clock stretching). 25 commands in `make test`; `make stress-bridge` runs 40 commands
+each at -3 % and +1.5 % baud error and at 30 and 60 us stretches. (2) `make sigrok-bridge`
+(`bridge_verify.py`): the same bench with `+VCD`; sigrok's `uart` decodes the terminal's
+commands and the chip's replies, sigrok's `i2c` the bus, and a Python model of the command
+format (and of a register target) gives the expected I2C transactions (address, data,
+ACK/NACK) and replies. It found BUG-209.
+
+**Measured limits (not changed).** Terminal baud error, 50 random commands each: -3, -2, +0.5,
++1 and +1.5 % pass; +2 and +3 % fail (bits lost). The tolerance is asymmetric because engine
+0's tick (1/16 bit at CLKDIV 32) is 1.4 % slow and its start-bit detection is up to 3 ticks
+late. Target clock stretching of 30 and 60 us per stretch (two per byte) passes.
+
+## D139. More benches on the routed netlist, with their time estimated from RTL
+
+**Decision.** `make test-gl` (the `gl_regression` workflow) runs 14 benches, not 5: added
+`tb_reset_reload` (reset from unknown flip-flops, D140), `tb_quad`, `tb_spimodes`, `tb_mdio`,
+`tb_i2s` (programs whose timing is exact to the clock), `tb_hdlc`, `tb_bridge` (the link with
+two engines and the UART and I2C on pins), `tb_can` (the only protocol-specific hardware) and
+`tb_eth` (the falling-edge sampler's half-cycle path, CRC-32, the Manchester receiver).
+**Estimate:** the last run (43702535246) took 3 h 03 min for 386.4 ms of simulated time
+(fetch 2.9, page 5.3, proto 8.1, usb 20.4, pbe 349.6 ms): 28.4 s of gate-level simulation per
+simulated ms. The new benches' simulated times at RTL: reset_reload 2.5, quad 1.1, spimodes
+3.9, mdio 3.1, i2s 6.6, hdlc 7.5, bridge 14.4, can 34.1, eth 44.8 ms: 117.9 ms, about 56 min;
+the job then takes about 4.0 h with setup. The job's limit is set to 345 minutes (GitHub's is
+360) so a hung bench fails with its log. Left out: `tb_debug` (296 ms, 2.3 h), `tb_ir` (332
+ms), `tb_wiegand` (189 ms), `tb_lin` (96 ms), `tb_ps2`, `tb_midi` (about 55 ms each): their
+programs use no hardware the added benches do not.
+**Checked locally:** each added bench was compiled against the netlist of GDS run 43698688003
+with Tiny Tapeout's Icarus 13 (BUG-206) and run; local results are in the closeout report.
+`tb_link` and the RTL-only probes of other benches cannot run at gate level (internal names).
+Three benches needed fixes to run there (BUG-210, BUG-211, BUG-213); all nine pass.
+
+**Alternatives.** All 32 benches (about 13 h); a second gate-level job in parallel (the
+workflow downloads the netlist and the PDK once; two jobs double the setup, and the owner
+starts these runs by hand); `tb_debug` instead of `tb_can`/`tb_eth` (it is 2.3 h alone).
+
+## D140. Reset and reload
+
+**Decision.** `tb_reset_reload` (in `make test` and `make test-gl`): with random program
+memories and FIFO storage (at gate level, flip-flops that start as X) it checks after rst_n
+that all 125 readable registers hold their documented reset values (STATUS reads 0x02:
+BUG-204), that no engine moves for 3000 clocks (no pin driven, uo_out's run, IRQ and FIFO pins
+0; at RTL also pc, the instruction register, flags and counts frozen) and still nothing after
+the whole configuration is written without a run bit; then a first load (uart_tx/uart_rx
+looped back), a reset in the middle of a byte with the storage scrambled again (the demo board
+powers a deselected design down), the same checks, and a second identical load: every pin and
+uo_out over 3000 clocks equal the first load's, clock for clock, and the received bytes too.
+The formal counterpart is in `link.sby structure` (D137): every register's reset value and "no
+run bit without a CTRL write", for any host behaviour.
+
+**Alternatives.** Checking the reset values with internal probes only (they do not exist at
+gate level, where reset matters most).
+
+## D141. Independent decoding of the blind benchmark's protocols
+
+**Decision.** `make sigrok-blind` (`verify/golden-model/sigrok/blind_verify.py`): each blind
+bench is compiled unchanged with a second root, `blind_probe.sv`, which with `+VCD` dumps the
+chip's pin levels and logs every host register write and FIFO byte. Stock sigrok decoders read
+the pins: `uart` for DMX512 slots (BUG-205: the `dmx512` decoder misreads) and for MIDI in and
+out (the received stream run through a running-status expansion written from MIDI 1.0 must
+equal what the host read), `lin` on `uart` (each frame at the rate the host's CLKDIV gives),
+`i2s`, `mdio`, `spi` per mode and side, `wiegand`, `ir_nec`; DShot has no stock decoder, so one
+is written from the DShot specification (bit times, 1/0 high times, the checksum). What is on
+the wire must equal what the host gave the program or read from it, following each program's
+host protocol; the benches' own models are not used.
+
+**Alternatives.** Adding dumps to each bench (`PBE_SIGROK`, as `proto2_verify.py` does: more
+edits to benches that pass); the third-party cocotb bus models (none of these eight protocols
+is among them).

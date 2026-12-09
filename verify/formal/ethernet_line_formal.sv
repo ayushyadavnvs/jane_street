@@ -55,9 +55,10 @@ module ethernet_line_formal #(parameter KIND=0, POLARITY=0)(input wire clk);
     end
   end else if(KIND==3) begin:timer
     (* anyconst *) reg [15:0] period;
+    (* anyconst *) reg [7:0] sync;   // BUG-165: SYNC != 0 too (hunting: T = 20N, forced decisions)
     (* anyseq *) reg level,early;
     always @* assume(period>=3);
-    pbe_line dut(.clk,.rst_n,.clear(1'b0),.cfg(8'h23),.cfg2(8'd0),.sync(8'd0),
+    pbe_line dut(.clk,.rst_n,.clear(1'b0),.cfg(8'h23),.cfg2(8'd0),.sync(sync),
       .period_m1(period),.out_msb_first(1'b0),.in_msb_first(1'b0),
       .a_in(level),.a_early(early),.b_in(!level),.ctl(1'b0),.ctl_param(5'd0),
       .drive(),.a_out(),.b_out(),.tx_put(1'b0),.tx_end(1'b0),.tx_data(8'd0),.tx_ready(),

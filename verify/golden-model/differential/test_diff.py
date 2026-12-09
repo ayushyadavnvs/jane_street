@@ -43,6 +43,23 @@ def random_program(rng):
     result.append(word(3,0))
     return result
 
+# D102 link profile: FIFO-heavy programs, so the link's paths fill and drain. PULL, PULL NOWAIT,
+# MARK, REWIND, MOV ISR,OSR and PUSH (see pbe_v1/README.md), random delays, then JMP 0.
+LINK_OPS=(0xa000,0xa400,0xa800,0xac00,0xdb80,0xb000)
+
+
+def link_program(rng):
+    result=[]
+    while len(result) < 60:
+        kind=rng.randrange(10)
+        if kind < 6: block=[0xa000,0xdb80,0xb000]                      # echo a byte
+        elif kind == 6: block=[0xa800,0xa000,0xdb80,0xb000,0xac00]     # MARK, echo, REWIND
+        elif kind == 7: block=[0xa400,0xdb80,0xb000]                   # PULL NOWAIT echo
+        else: block=[rng.choice(LINK_OPS)]
+        result+=[w | rng.choice([0,0,0,0,1,3,rng.randrange(16)]) for w in block]
+    return result[:63]+[word(3,0)]
+
+
 def coverage_program():
     """Bounded sequential prelude; branches target the next word.
 
@@ -74,6 +91,7 @@ class Harness:
         self.random_pins=False
         self.quad_mode=False
         self.ethernet=os.getenv('PBE_ETHERNET') == '1'
+        self.link=os.getenv('PBE_LINK') == '1'
         self.history=[]; self.coverage=Counter(); self.clocks=0
 
     async def reset(self):
@@ -123,6 +141,7 @@ class Harness:
         else:
             await Timer(10416,unit='ps')
         self.history.append([self.ui,self.pins])
+        if self.link: self.link_bins()
         effects=self.model.edge(self.ui,self.pins)
         for ef in effects:
             if ef['execute']:
@@ -170,6 +189,30 @@ class Harness:
         if int(d.flags.value) != self.model.flags: self.mismatch('flags')
         if int(d.run.value) != self.model.run: self.mismatch('run')
         d.clk.value=0
+
+    def link_bins(self):
+        """D102 functional bins (BRIDGE_VERIFICATION_TODO.md 4), from the pre-edge model state."""
+        m=self.model; c=self.coverage
+        wr=m.host.wr; wa,wd=wr if wr else (-1,0)
+        for e in range(2):
+            o=1-e
+            ready=m.link[e] and not m.rx[e].empty
+            fill=m.rx[e].count+m.tx[o].count
+            if fill in (0,16,32): c[f'link_fill_{e}_{fill}']+=1
+            if m.link[e] and m.rx[e].full: c[f'link_path_full_{e}']+=1
+            if ready and wa == 0x16+16*o and not m.tx[o].full: c[f'link_host_wins_{e}']+=1
+            if m.link[e] and m.host.rd == 0x16+16*e: c[f'link_suppressed_pop_{e}']+=1
+            if ready and (wa == 0 and wd & (64 << e | 64 << o) or wa == 14 and wd & (1 << o)
+                          or wa in (0x17,0x27) and wd & 2): c[f'link_flush_ready_{e}']+=1
+            if ready and m.tx[o].mark is not None and not m.tx[o].full: c[f'link_move_marked_{e}']+=1
+            if ready and m.tx[o].mark is not None and m.tx[o].full and m.tx[o].count < 16:
+                c[f'link_mark_blocks_{e}']+=1
+            if wa == 0x17+16*e and not wd & 1 and m.link[e] and fill: c[f'link_off_nonempty_{e}']+=1
+        if m.link == [1,1]: c['link_ring']+=1
+        moves=getattr(m,'last_moves',None)
+        if moves:
+            for e in range(2):
+                if moves[e]: c[f'link_mv_{e}']+=1
 
     async def clocks_wait(self,n):
         for _ in range(n): await self.step()
@@ -282,7 +325,10 @@ async def random_differential(dut):
         await h.reset()
         if h.ethernet and index % 2 == 0: await h.set_quad(True)
         programs=[random_program(h.rng),random_program(h.rng)]
-        if index == 0: programs[0]=coverage_program()
+        if index == 0 and not h.link: programs[0]=coverage_program()
+        if h.link:
+            # most seeds: both engines FIFO-heavy; some keep a fully random program
+            programs=[link_program(h.rng) if h.rng.random() < .8 else p for p in programs]
         divs=(index%2,h.rng.choice([0,1,2,3,7,15]))
         # START_PCs from the whole 256-word memory, 192 putting a program's end at word 255
         bases=(h.rng.choice([0,64,128,192]),h.rng.choice([0,64,128,192]))
@@ -295,6 +341,16 @@ async def random_differential(dut):
             if h.ethernet and t%157 == 0:
                 if h.rng.randrange(3) == 0: await h.idle_exit()
                 else: await h.set_quad(not h.quad_mode)
+            if h.link and t%37 == 0:
+                kind=h.rng.randrange(10); e=h.rng.randrange(2)
+                if kind < 3: await h.write(0x17+16*e,h.rng.randrange(4))       # LINK, with flush
+                elif kind < 6: await h.write(0x16+16*e,[h.rng.randrange(256) for _ in range(h.rng.randrange(1,6))])
+                elif kind == 6:   # pops unless linked (then the link owns the head)
+                    n=min(h.rng.randrange(1,4),h.model.rx[e].count)
+                    if n: await h.host(0x16+16*e,count=n)
+                elif kind == 7: await h.host(h.rng.choice([0x17,0x27,0x3d,0x4d,0x3e,0x4e]),count=h.rng.randrange(1,3))
+                elif kind == 8: await h.write(14,h.rng.randrange(4))
+                else: await h.write(0,3 | h.rng.choice([0,16,32,64,128]))
             if t%113 == 0:
                 kind=h.rng.randrange(8); e=h.rng.randrange(2)
                 if kind == 0: await h.write(0x16+16*e,h.rng.randrange(256))
@@ -310,7 +366,7 @@ async def random_differential(dut):
             await h.step(pins=h.rng.randrange(256))
         # Stop both engines, then test status/flags/count/config reads through pins.
         await h.write(0,0)
-        for addr in (0,1,2,3,4,6,10,11,12,13,15,0x15,0x25,0x1f,0x2f):
+        for addr in (0,1,2,3,4,6,10,11,12,13,15,0x15,0x25,0x1f,0x2f)+((0x17,0x27,0x3d,0x4d) if h.link else ()):
             actual=(await h.host(addr))[0];expected=h.last_host_expected[0]
             if actual != expected: h.mismatch(f'register {addr:02x}: {actual} != {expected}')
         h.check_final(); coverage.update(h.coverage); clocks+=h.clocks
@@ -318,5 +374,6 @@ async def random_differential(dut):
         output_path('progress.json').write_text(json.dumps(dict(completed=index-start_index+1,index=index,seed=seed+index,clocks=clocks)))
     report=dict(seed=seed,seeds=n,clocks=clocks,coverage=dict(sorted(coverage.items())))
     if os.getenv('PBE_ETHERNET') == '1': report['profile']='ethernet'
+    if os.getenv('PBE_LINK') == '1': report['profile']='link'
     out=output_path('coverage.json'); out.write_text(json.dumps(report,indent=2))
     dut._log.info('DIFFERENTIAL %s',json.dumps(report,sort_keys=True))

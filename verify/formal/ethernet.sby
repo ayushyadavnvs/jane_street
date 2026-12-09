@@ -19,7 +19,11 @@ depth 32
 host: depth 32
 host_single: depth 4
 crc: depth 8
-timer: depth 8
+# BUG-165: the timer's range does not close by induction (no box or octagon invariant in
+# CLKDIV is inductive); it is a bounded check here, and timer_run.py (make formal-timer)
+# enumerates every reachable state for small CLKDIV with a model checked against the RTL
+timer: mode bmc
+timer: depth 24
 mc: mode bmc
 mc: depth 260
 tags: mode bmc

@@ -3,6 +3,10 @@ name: gl_regression
 # the routed netlist from the Tiny Tapeout flow, not only the small cocotb test gl_test runs.
 # It runs after each gds run, or by hand, using the netlist of the latest gds run. It does not
 # run on testbench pushes: while the RTL changes, the latest netlist is out of date (D46).
+# `make test-gl` runs 14 benches (D139): about 3.1 h for the first five (measured, run
+# 43702535246) and about 1.1 h estimated for the nine added at the closeout, from their RTL
+# simulated time at that run's 28.4 s of gate-level simulation per simulated ms. The job
+# limit below stays under GitHub's 6 hours so a hung bench fails with its log.
 on:
   workflow_run:
     workflows: [gds]
@@ -16,6 +20,7 @@ permissions:
 jobs:
   gl_regression:
     runs-on: ubuntu-24.04
+    timeout-minutes: 345
     steps:
       - name: checkout repo
         uses: actions/checkout@v6

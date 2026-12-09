@@ -5,6 +5,21 @@ how it was tested, and what the separate verification pass should extend. The li
 reset and its registers sit in slots that were unmapped (`0x17`, `0x27`, `0x3D`, `0x4D`), so the
 existing models and harnesses still describe the default configuration.
 
+## Closeout verification (branch `verify/closeout`, D136-D138, BUG-209, BUG-212)
+
+Every item below except section 7 (the CAN gateway, not built) is done:
+
+| Section | Where | Result |
+|---|---|---|
+| 1. Golden model | `verify/golden-model/model/top_model.py` (D136) | `link[2]`, +7/+D reads and writes, moves from pre-edge state, the suppressed host pop |
+| 2. Random differential | `make diff-link` (`run.py --link`, D136) | PASS; default profile unchanged (`make test`'s `diff N=2`) |
+| 3. Formal | `make formal FORMAL_BLOCK=link` (`link.sby`, D137) | structure and reset: k-induction PASS; conservation, backpressure (corrected, BUG-212), LINK_FILL: 40-step BMC PASS; order end to end, both directions: 32-step BMC PASS |
+| 4. Coverage bins | `link.sby cover` (19 covers) and the differential's `link_*` bins | all 19 covers reached |
+| 5. Mutations | `make mutate-link` (`verify/mutation/link_mutate.py`) | 4 of 5 caught by `test-link`/`diff-link`; the dropped flush gating survives them and is caught by `link.sby`'s structure properties (a counterexample in the first steps) |
+| 6. Bridge | `tb_bridge_random` (in `make test`), `make stress-bridge`, `make sigrok-bridge` (D138) | found BUG-209 (0-byte read), fixed in `bridge_i2c.pbe`; terminal baud error -3 % to +1.5 % passes, +2 % fails |
+
+The results and numbers are in `verify/golden-model/REPORT.md` ("Closeout").
+
 ## Status of the existing targets on the default configuration
 
 | Target | Status |
@@ -55,7 +70,8 @@ existing models and harnesses still describe the default configuration.
   - **Off is off:** with `link_en == 0` the FIFO ports equal the pre-D102 expressions (an
     equivalence against the previous `tt_um_pbe` with `0x17`/`0x27` writes assumed away).
   - **Backpressure:** `rx_full[e]` (with the link on) implies `tx_full[o]` or a host push or a
-    flush in that clock, or the link turned on in the last clock.
+    flush in that clock, or the link turned on in the last clock. (Closeout, BUG-212: true only
+    of the *previous* clock; see `verify/formal/link_properties.svh` for the proven form.)
   - `LINK_FILL` = sum of the two counts, 0..32.
 
 ## 4. Coverage bins

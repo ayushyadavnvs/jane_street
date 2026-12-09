@@ -187,3 +187,11 @@ BUG-151 remains open: a minimum valid Ethernet frame with legal per-crossing ±1
 spacing-dependent jitter is corrupted in both simulators. Do not interpret complete named
 coverage or a passing no-jitter loopback as standards compliance. The report separates
 proofs, bounded checks, covers, historical counterexamples, error reporting and delivery.
+
+## Closeout (branch `verify/closeout`)
+
+- BUG-151 is fixed (D101): `run_wire.py --test-module test_jitter_reproducer` passes.
+- BUG-165 (the timer's range) is closed by enumeration (D135, `make formal-timer`).
+- `make formal FORMAL_BLOCK=ethernet` under SymbiYosys: the host, CRC, Manchester cover and
+  timer, stuffing-tag and flag-frame tasks pass.
+- `tb_eth` passes on the routed netlist (after BUG-213) and is in `make test-gl` (D139).

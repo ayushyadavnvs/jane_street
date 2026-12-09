@@ -50,7 +50,7 @@ make test-debug                            # only tb_debug (JTAG, SWD); ONLY=jta
 make test-proto2                           # only the D84-D88 protocols (PS/2, GPIO expander, logic analyser, QSPI, HDLC)
 make test-blind                            # the blind generality benchmark (docs/GENERALITY.md): DMX512, MIDI, LIN, IR NEC, Wiegand, I2S, DShot600, MDIO, SPI modes 1-3, UART/I2C rates
 make test-eth                               # 10BASE-T (tb_eth, D93)
-make test-link                              # the engine-to-engine link (tb_link) and the UART <-> I2C bridge (tb_bridge)
+make test-link                              # the engine-to-engine link (tb_link) and the UART <-> I2C bridge (tb_bridge, tb_bridge_random)
 make test-quad                              # the quad host port (tb_quad, tb_la +QUAD) and tb_pbe with its host in quad mode (D89)
 make test-ff                               # tb_usb and tb_proto on the flip-flop fallback (PBE_PMEM_FF, also in make test)
 make test-verilator                        # tb_line and 5 more under Verilator and Icarus: both pass, identical logs (D80)
@@ -135,6 +135,8 @@ reversed output, fed by `OUT` bits, fed by `IN` bits. "CRC ok" means the registe
 `CRC_GOOD` (second page, default 0; USB: 0x800d, the residual of its inverted CRC16). The
 host can restart it and read the status through `STATUS` (+F), and **reading +9/+A returns the
 CRC's current value**, which is how the host checks CRCs that are sent inverted.
+"CRC ok" is a live comparison, not a stored flag: after reset both are 0, so `STATUS` reads
+0x02 until the CRC is configured or fed (BUG-204).
 **CRCs of 17-32 bits (D91):** second page +8/+9 `CRC_POLY_2/3` (polynomial bits 23..16, 31..24;
 reads give the CRC value's bits 23..16, 31..24), +A/+B `CRC_GOOD_2/3`, +C `CRC_CFG2` [0] = width
 bit 4 (width − 1 = {`CRC_CFG2[0]`, `CRC_CFG[3:0]`}). All reset to 0, so the CRCs of up to 16
@@ -629,5 +631,24 @@ make coverage                     # Verilator line/toggle/branch/expression and 
 make stress                       # pin-level clock error, jitter, backlog, concurrency
 make mutate                       # 24 single-site RTL faults on scratch copies
 ```
+
+The closeout (D135-D142) adds:
+
+```sh
+make formal FORMAL_BLOCK=link     # the D102 link: structure and reset (induction), conservation, order (BMC), covers
+make formal-timer                 # BUG-165: the Manchester timer's reachable states, model checked against the RTL
+make diff-link                    # the random differential's link profile (LINK writes, FIFO-heavy programs)
+make stress-bridge                # the bridge's random commands with terminal baud error and target stretching
+make sigrok-bridge                # sigrok uart + i2c on the bridge, against a Python model of its commands
+make sigrok-blind                 # the blind benchmark's protocols through independent decoders
+make mutate-link                  # 5 link mutants against test-link and diff-link
+```
+
+`tb_reset_reload` (in `make test` and `make test-gl`) checks every register's reset value, that
+nothing runs before the host starts it, and that a reload after a power-down behaves exactly as
+the first load. `make test-gl GL_NETLIST=... PDK_ROOT=...` runs 14 benches on a routed netlist
+(D139); locally it needs Tiny Tapeout's Icarus 13 build (github.com/TinyTapeout/iverilog,
+release v13.0), as the `gl_regression` workflow uses: under Icarus 12 the IHP cell models leave
+every output X (BUG-206).
 
 Results are in [verify/golden-model/REPORT.md](../verify/golden-model/REPORT.md) ("Round 2").
