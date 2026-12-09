@@ -2,7 +2,9 @@
 
 See [round 3](../golden-model/REPORT.md#round-3--d89d94-ethernet-verification) for actual
 results, bounds, source lineage and open defects. The only RTL repair is the documented
-Manchester LINE2 idle-wait exception. **The ±13.5-ns receiver jitter defect remains open.**
+Manchester LINE2 idle-wait exception. The ±13.5-ns receiver jitter defect found here (BUG-151)
+was fixed afterwards by the clock-recovery redesign (D101): `make stress-ethernet` passes all 12
+required cases.
 
 Install `requirements.txt` into the repository virtual environment. Use Icarus/vvp 12 for
 four-state checks and OSS CAD Suite 2026-07-27 / Verilator 5.051 for compiled campaigns.

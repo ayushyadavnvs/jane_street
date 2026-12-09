@@ -1,5 +1,10 @@
 # Ethernet work: verification hand-off
 
+**Status: completed.** The verification this file asked for was done in round 3 (D95-D100,
+`verify/golden-model/REPORT.md`), the receive clock recovery was redesigned to fix BUG-151 (D101),
+and the closeout round added the timer-range proof by enumeration (BUG-165, D135) and the
+gate-level `tb_eth` run (BUG-213). The text below is the original hand-off, kept as written.
+
 What the design session (D89-D93, and D94 if present) built and tested, and what the separate
 verification pass still has to do: golden-model updates and the random differential, formal,
 coverage, mutation, sigrok/vector cross-checks and stress. Every new feature is off by default
@@ -183,7 +188,7 @@ The implementation, source-aware results and remaining limits are documented in
 New public-pin checks are in [verify/ethernet](../verify/ethernet/README.md).
 
 BUG-145's Manchester idle-wait exception has a minimal regression and one-line repair.
-BUG-151 remains open: a minimum valid Ethernet frame with legal per-crossing ±13.5-ns
+BUG-151 (fixed afterwards by D101) was open at this point: a minimum valid Ethernet frame with legal per-crossing ±13.5-ns
 spacing-dependent jitter is corrupted in both simulators. Do not interpret complete named
 coverage or a passing no-jitter loopback as standards compliance. The report separates
 proofs, bounded checks, covers, historical counterexamples, error reporting and delivery.

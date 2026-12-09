@@ -3,6 +3,14 @@
 Entry for the Jane Street protocol emulator ASIC competition (Tiny Tapeout, IHP CMOS5L 130 nm,
 8×4 tiles, due 18 January 2027).
 
+**Start here:**
+[`docs/WRITEUP.md`](docs/WRITEUP.md) (the write-up: architecture, instruction set, the generality
+evidence, USB and Ethernet, verification, layout, limits) ·
+[`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md) (from a fresh clone to a UART in simulation
+in about five minutes, then the FPGA and the demo board) ·
+[`docs/BOARD_PARTS.md`](docs/BOARD_PARTS.md) (what each protocol needs on the board) ·
+[`fpga/`](fpga/README.md) (FPGA prototype) · [`host/`](host/README.md) (host library and examples)
+
 | Folder | What |
 |---|---|
 | `src/` | The RTL (SystemVerilog) and the Tiny Tapeout flow configuration `config.json`; `pbe_v1/src` links here |
@@ -70,8 +78,8 @@ The design is checked by several independent layers; details in [`verify/README.
 
 | Layer | What it shows |
 |---|---|
-| Directed testbenches (`pbe_v1/test`, 32 benches) | Every protocol end to end against a model of the device on the other side of the wire |
-| Gate level | The full testbenches on the routed netlist from the Tiny Tapeout flow (`gl_regression`), and the cocotb test in `gl_test` |
+| Directed testbenches (`pbe_v1/test`, 34 benches) | Every protocol end to end against a model of the device on the other side of the wire |
+| Gate level | 14 testbenches on the routed netlist from the Tiny Tapeout flow (`gl_regression`), and the cocotb test in `gl_test` |
 | Golden model + random differential testing | A Python model written from the specification, compared every clock with the RTL on random programs and host traffic (the Ethernet round: 1,000 seeds, about 21 million clocks) |
 | Independent decoders and bus models | sigrok's stock decoders (UART, SPI, I2C, 1-Wire, Modbus, WS2812, USB, CAN, JTAG, SWD, PS/2) and third-party cocotb bus models agree with the testbenches |
 | Formal (SymbiYosys) | Full proofs for the FIFO and the host SPI port; bounded checks for the line coder, the engine, CAN mode and the Manchester receiver; every expected result matches (one induction proof of the Manchester timer's range is still open, BUG-165) |
@@ -82,8 +90,8 @@ The design is checked by several independent layers; details in [`verify/README.
 | Lint and CI | Verilator `-Wall` lint, the unit benches under Verilator and Icarus with identical logs (a race check, D80), and `make test` on every push |
 
 Every design decision is recorded with its alternatives in
-[`docs/DESIGN_DECISIONS.md`](docs/DESIGN_DECISIONS.md) (115 so far), and every bug with the code
-before and after and the test that caught it in [`docs/BUG_LOG.md`](docs/BUG_LOG.md) (187 so far).
+[`docs/DESIGN_DECISIONS.md`](docs/DESIGN_DECISIONS.md) (138), and every bug with the code
+before and after and the test that caught it in [`docs/BUG_LOG.md`](docs/BUG_LOG.md) (208).
 A one-clock difference between Icarus and Verilator in one CAN unit test turned out to be a
 testbench race (BUG-102); fixing it also exposed a real reset bug in the line coders (BUG-104).
 
@@ -96,6 +104,14 @@ In `test/`: `make` runs the Tiny Tapeout cocotb test (needs `cocotb`).
 
 ## Write-ups
 
+- [`docs/WRITEUP.md`](docs/WRITEUP.md): the submission write-up, for a hardware engineer new to
+  the repository.
+- [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md): the toolchain from a fresh clone, with
+  commands that run.
+- [`docs/BOARD_PARTS.md`](docs/BOARD_PARTS.md): pull-ups, transceivers, magnetics and level
+  shifting per protocol.
+- [`docs/GENERALITY.md`](docs/GENERALITY.md): the blind generality benchmark and the generality
+  table.
 - [`docs/PIO_PRU_COMPARISON.md`](docs/PIO_PRU_COMPARISON.md): what the PBE does differently from
   the RP2040 PIO and TI's PRU-ICSS, what they do better, and what our architecture makes
   possible.
@@ -110,7 +126,7 @@ The top module is `tt_um_ayushyadavnvs_pbe` at **60 MHz** (`CLOCK_PERIOD` 16.667
 The Tiny Tapeout flow runs on GitHub Actions (`gds` workflow, started by hand while the RTL is
 being finished): LibreLane synthesis, place and route, timing and DRC for IHP `sg13cmos5l`,
 the Tiny Tapeout precheck, and the cocotb test on the routed netlist. `gl_regression` then runs
-the full testbenches on the routed netlist.
+14 testbenches on the routed netlist.
 
 The SRAM power step (`librelane_plugin_sram_pdn.py`, `odb_stripes.py`), `src/pdn_cfg.tcl` and
 `src/sram_bb.v` come from Tiny Tapeout's `ttihp-cmos5l-sram-example` (Apache-2.0), adapted
@@ -134,7 +150,7 @@ Latest routed result (GDS run 43698688003, commit d5e4461, 8×4 = 1,225,257 µm�
 | | Value |
 |---|---|
 | Area | 389,114 µm² of standard cells + 2 × 28,127 µm² of SRAM macros; 36.9 % utilization |
-| Checks | Precheck, LVS, antenna and routing DRC clean; the cocotb test and the full testbenches (`gl_regression`) passed on the routed netlist |
+| Checks | Precheck, LVS, antenna and routing DRC clean; the cocotb test and the gate-level testbenches (`gl_regression`) passed on the routed netlist |
 | Logic-only worst path (slow corner, Yosys + ABC) | 4.16 ns, in the Ethernet receive clock recovery |
 
 Timing is met at every corner. The slow-corner margin moves with placement (the run before,

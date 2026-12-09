@@ -583,12 +583,9 @@ receives (17 words), full duplex. The host must stream at 1.25 MB/s: use the qua
 - Timing, ABC with the slow library (1.08 V, 125 °C): 4.33 ns of logic on the worst path
   (engine PC → program memory read → decode → pin select → next state). With flip-flop
   clock-to-Q and setup, about 5.2 ns, against 20.8 ns at a 48 MHz clock. This leaves out wire
-  delay and clock skew, so the real place-and-route timing report is still needed.
-- Not done yet:
-  - the input glitch filter;
-  - Tiny Tapeout `info.yaml` and docs;
-  - a second USB endpoint (HID), which does not fit a 64-word program;
-  - the USB electrical check (see `../docs/USB_NOTES.md`, section 5).
+  delay and clock skew; the routed results are in the top-level `README.md`.
+- Limits: a second USB endpoint (HID) does not fit a 64-word program; USB's electrical
+  behaviour is discussed in `../docs/USB_NOTES.md`, section 5.
 
 ## Independent verification
 

@@ -575,7 +575,7 @@ reset-release audit, not through a coverage gap.
 # Round 3 — D89–D94 Ethernet verification
 
 **RTL findings:** BUG-145 is repaired: Manchester now ignores LINE2[6] idle qualification,
-with a minimal fail-before/pass-after test and one mode guard. BUG-151 remains open:
+with a minimal fail-before/pass-after test and one mode guard. BUG-151 (fixed afterwards, D101) was open at the time of this round:
 valid per-crossing ±13.5 ns jitter can corrupt/split received Ethernet frames. A minimum
 60-byte frame reproduces it in Icarus and Verilator. This campaign does **not** establish
 10BASE-T compliance. No recovery-loop retuning, program changes, GDS, gate-level workflow,
@@ -837,7 +837,7 @@ make test-protocol-vectors
 make test-ethernet-corners
 make test-wire-vectors
 make diff ETHERNET=1 N=1000 CYCLES=1200
-make stress-ethernet   # currently NONZERO: BUG-151 remains open
+make stress-ethernet   # passes all 12 required cases since D101 (BUG-151 fixed)
 ```
 
 Additional scripts from repository root:

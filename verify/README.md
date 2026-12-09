@@ -14,7 +14,7 @@ to the ignored `pbe_v1/build/`.
 | `coverage/` | Verilator line/toggle/branch/expression coverage and named functional bins | `make coverage`, `make test-coverage-tools` |
 | `stress/` | Pin-level clock error, jitter, glitches, host backlog and concurrent protocols | `make stress`, `make stress-characterize`, `make stress-strict` |
 | `mutation/` | 24 single-site RTL faults on scratch copies; each runs `make test` and `make diff`; 5 link faults against `test-link` and `diff-link` (D102) | `make mutate`, `make mutate-link` |
-| `ethernet/` | Independent D89–D94 host/CRC/Manchester/HDLC checks, wire codecs, vectors and stress; see its README and the open jitter defect | `make test-ethernet-corners`, `make test-wire-vectors`, `make stress-ethernet`, `make coverage-ethernet`, `make mutate-ethernet` |
+| `ethernet/` | Independent D89–D94 host/CRC/Manchester/HDLC checks, wire codecs, vectors and stress; see its README (the jitter defect it found, BUG-151, is fixed by D101) | `make test-ethernet-corners`, `make test-wire-vectors`, `make stress-ethernet`, `make coverage-ethernet`, `make mutate-ethernet` |
 | `spec_boundaries/` | Keeps the counterexamples to the old, stronger program-window and write-cancellation text (BUG-058/059) | part of `make test` |
 
 Results: `golden-model/REPORT.md`. Python requirements: `golden-model/differential/`,
