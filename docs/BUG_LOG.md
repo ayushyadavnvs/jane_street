@@ -4704,3 +4704,40 @@ fails. Unknown mismatches remain FAIL. Stock external code and RTL are unchanged
   `if ($past(link_mv[e]) || $past(rx_flush[e])) assert (!rx_full[e]);` (after a move the RX
   FIFO is never full); the hand-off file points to them.
 - **Test:** `link.sby bounded` (depth 40): PASS with the corrected form.
+
+## BUG-213 — eth_model counted the netlist's zero-width TD+/TD- steps as line transitions (test, gate level)
+
+- **Where:** `pbe_v1/test/eth_model.sv`, the transition recorder; found by `tb_eth` on the routed
+  netlist (D139): `frame at 326501 ns: no mid-bit transition 50 ns after the start` (and two
+  more frames), the inter-frame gap and link-pulse checks failing with them (4 errors; RTL:
+  PASS).
+- **Cause:** at every Manchester swap the netlist updates `uio_out[0]` and `uio_out[1]` in
+  different delta cycles, so the pair passes through (0,0) or (1,1) for zero time. A probe on
+  the netlist: at 326501.118 ns `tdp tdm` = `00` then `01`; at 326551.122 ns `01`, `11`, `11`,
+  `10`. The settled levels are right (N, then P exactly 50 ns later), but the recorder pushed
+  every change, so each swap became three transitions through level 0 and the frame parser
+  rejected the burst. The same class as BUG-210; on the chip both outputs change on one clock
+  edge and the line driver sees at most the flops' skew.
+- **Before:**
+  ```
+  always @(tdp or tdm) begin
+    if (diff_lvl() != cur_lvl) begin
+      cur_lvl = diff_lvl();
+      tr_t.push_back($realtime);
+      tr_l.push_back(cur_lvl);
+    end
+  end
+  ```
+- **After:** only the level that settles at an instant is recorded: a change at the instant of
+  the last recorded one replaces it, or cancels it when the level is back where the instant
+  began. Every check on the settled waveform (timing, levels, pulse widths) is unchanged.
+  ```
+  if ($realtime != step_t) begin step_t = $realtime; step_from = cur_lvl; end
+  if (new_lvl != cur_lvl) begin
+    if (tr_t.size() > 0 && tr_t[$] == $realtime) begin void'(tr_t.pop_back()); void'(tr_l.pop_back()); end
+    if (new_lvl != step_from) begin tr_t.push_back($realtime); tr_l.push_back(new_lvl); end
+    cur_lvl = new_lvl;
+  end
+  ```
+- **Test:** `tb_eth` on the netlist of GDS run 43698688003 (Icarus 13): before, 4 errors;
+  after, PASS (19 checks). RTL: PASS before and after (19 checks).

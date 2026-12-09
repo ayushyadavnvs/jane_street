@@ -194,4 +194,4 @@ proofs, bounded checks, covers, historical counterexamples, error reporting and 
 - BUG-165 (the timer's range) is closed by enumeration (D135, `make formal-timer`).
 - `make formal FORMAL_BLOCK=ethernet` under SymbiYosys: the host, CRC, Manchester cover and
   timer, stuffing-tag and flag-frame tasks pass.
-- `tb_eth` is in `make test-gl` (D139).
+- `tb_eth` passes on the routed netlist (after BUG-213) and is in `make test-gl` (D139).

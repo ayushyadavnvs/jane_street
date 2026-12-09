@@ -4214,7 +4214,7 @@ programs use no hardware the added benches do not.
 **Checked locally:** each added bench was compiled against the netlist of GDS run 43698688003
 with Tiny Tapeout's Icarus 13 (BUG-206) and run; local results are in the closeout report.
 `tb_link` and the RTL-only probes of other benches cannot run at gate level (internal names).
-Two benches needed fixes to run there (BUG-210, BUG-211).
+Three benches needed fixes to run there (BUG-210, BUG-211, BUG-213); all nine pass.
 
 **Alternatives.** All 32 benches (about 13 h); a second gate-level job in parallel (the
 workflow downloads the netlist and the PDK once; two jobs double the setup, and the owner

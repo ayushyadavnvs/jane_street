@@ -868,7 +868,7 @@ silicon or full standards compliance.
 
 On `main` 1d2c64e; the RTL in `src/` is unchanged. One program bug was found and fixed
 (BUG-209, `bridge_i2c.pbe`); the other findings are in the benches, the tools and the docs
-(BUG-204-208, BUG-210-212).
+(BUG-204-208, BUG-210-213).
 
 | Item | Command | Result |
 |---|---|---|
@@ -886,5 +886,5 @@ On `main` 1d2c64e; the RTL in `src/` is unchanged. One program bug was found and
 
 **Gate level (D139).** On the netlist of GDS run 43698688003 with Tiny Tapeout's Icarus 13:
 `tb_reset_reload`, `tb_quad`, `tb_spimodes` (after BUG-210), `tb_mdio`, `tb_i2s`, `tb_hdlc`
-(after BUG-211), `tb_bridge` and `tb_can` PASS. `make test-gl` runs these, `tb_eth` and the
-five earlier benches; estimated 4.0 h in CI (28.4 s per simulated ms, run 43702535246).
+(after BUG-211), `tb_bridge`, `tb_can` and `tb_eth` (after BUG-213) PASS. `make test-gl` runs
+these and the five earlier benches; estimated 4.0 h in CI (28.4 s per simulated ms, run 43702535246).

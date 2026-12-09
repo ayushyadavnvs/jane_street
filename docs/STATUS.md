@@ -54,7 +54,7 @@ and `verify/golden-model/REPORT.md` (the verification record). Last updated 2026
 | `learn/notes` | 709b06a | The owner's learning notes from the tutor session. Not for merging. |
 | `feature/fpga` | (this change) | FPGA prototype (`fpga/`) and host software (`host/`), D117-D129, BUG-188-196. No change to `src/`. Waiting for the owner's review and the first Vivado build. |
 
-| `verify/closeout` | see `git log` | Closeout verification (D135-D141, BUG-204-212): link and bridge, BUG-165, reset and reload, gate-level benches, blind-benchmark decoders. One program fix (BUG-209); `src/` unchanged. Waiting for the owner's review. |
+| `verify/closeout` | see `git log` | Closeout verification (D135-D141, BUG-204-213): link and bridge, BUG-165, reset and reload, gate-level benches, blind-benchmark decoders. One program fix (BUG-209); `src/` unchanged. Waiting for the owner's review. |
 
 `verify/closeout` is waiting to be merged.
 

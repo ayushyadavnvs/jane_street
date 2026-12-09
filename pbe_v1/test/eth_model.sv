@@ -62,11 +62,29 @@ module eth_model (
   real tr_t[$];
   int  tr_l[$];   // the level after each transition
   int  cur_lvl = 0;
+  // Only the level that settles at an instant is a transition (BUG-213): a gate-level netlist
+  // updates TD+ and TD- in different delta cycles, so the pair passes through (0,0) or (1,1)
+  // for zero time at every swap. A change at the instant of the last recorded one replaces it
+  // (or cancels it if the level is back where it was); real steps are never zero wide.
+  real step_t = -1.0;
+  int  step_from = 0;   // the level before this instant's changes
+  int  new_lvl;
   always @(tdp or tdm) begin
-    if (diff_lvl() != cur_lvl) begin
-      cur_lvl = diff_lvl();
-      tr_t.push_back($realtime);
-      tr_l.push_back(cur_lvl);
+    new_lvl = diff_lvl();
+    if ($realtime != step_t) begin
+      step_t = $realtime;
+      step_from = cur_lvl;
+    end
+    if (new_lvl != cur_lvl) begin
+      if (tr_t.size() > 0 && tr_t[$] == $realtime) begin
+        void'(tr_t.pop_back());
+        void'(tr_l.pop_back());
+      end
+      if (new_lvl != step_from) begin
+        tr_t.push_back($realtime);
+        tr_l.push_back(new_lvl);
+      end
+      cur_lvl = new_lvl;
     end
   end
 
