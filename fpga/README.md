@@ -58,9 +58,14 @@ Checked here (no FPGA, no Vivado):
 
 (Exact numbers: `build/synth_xilinx_<family>.txt` after `make synth`; Vivado's will differ.)
 
+**KV260 build** (Vivado 2022.2, 22 December 2026, commit 40daa93): completes and meets timing at
+60 MHz: worst setup slack +5.114 ns, worst hold slack +0.015 ns (the Pmod pins are false paths);
+clock 59.9994 MHz (-10 ppm); 5,276 LUTs (4.5 %), 2,747 flip-flops (1.2 %), 5 RAMB18; no design
+rule violations. Not loaded on a board yet.
+
 Not checked (needs Vivado and the boards):
-- The Vivado build itself (Tcl, IP versions and configuration names, board files).
-- **Timing at 60 MHz.** The chip met 60 MHz in IHP 130 nm with the SRAM macro's 5 ns read; in a
+- The ZedBoard's Vivado build.
+- **The ZedBoard's timing at 60 MHz.** The chip met 60 MHz in IHP 130 nm with the SRAM macro's 5 ns read; in a
   7-series fabric the program memory → decode → pin path through block RAM (no output register,
   as the chip expects) and LUTs is the risk. `build.tcl` prints the worst slack and exits 2 if
   it is negative. If the ZedBoard (-1 speed grade) misses it, lower the clock in `bd_common`

@@ -4493,8 +4493,7 @@ fails. Unknown mismatches remain FAIL. Stock external code and RTL are unchanged
   input is its 100 MHz oscillator pin declared at exactly 100 MHz, still passes `100.000`.
   `build.sh` runs `mkdir -p fpga/build` first.
 - **Test:** `fpga/build.sh kv260` (Vivado 2022.2, the owner's PC): before, the build stopped at
-  `validate_bd_design` with BD 41-238; after: to be confirmed by the owner's rerun (not
-  runnable in CI, which has no Vivado).
+  `validate_bd_design` with BD 41-238; after: the build of commit 40daa93 completes (22 December).
 
 ## BUG-198 — KV260 build: the MMCM's 60 MHz was 60.011954 MHz, and the ports were declared at exactly 60 MHz (FPGA build script)
 
@@ -4517,8 +4516,8 @@ fails. Unknown mismatches remain FAIL. Stock external code and RTL are unchanged
   `pbe_axi_host`'s `CLK_HZ` register still reports the nominal 60,000,000 (10 ppm makes no
   difference to the dividers the library computes).
 - **Test:** `fpga/build.sh kv260` (Vivado 2022.2, the owner's PC): before, `validate_bd_design`
-  failed with BD 41-237/41-238; after: to be confirmed by the owner's rerun, which must print
-  `PBE clock: 59999400 Hz (-10.0 ppm ...)` or close to it (not runnable in CI, no Vivado).
+  failed with BD 41-237/41-238; after: the design validated, but the override did not take effect
+  (BUG-216); with that fixed, `PBE clock: 59999400 Hz (-10.0 ppm from 60 MHz)`.
 
 ## BUG-204 — STATUS's reset value was not documented: "CRC ok" reads 1 after reset (documentation)
 
@@ -4766,7 +4765,7 @@ fails. Unknown mismatches remain FAIL. Stock external code and RTL are unchanged
 - **Before:** `input  logic        clk,`
 - **After:** `input  wire logic        clk,` on every input port of the three files.
 - **Test:** `make -C fpga lint` now also refuses `input logic` in the wrapper: before, it lists the
-  ports and fails; after, PASS. The Vivado build is to be confirmed by the rerun.
+  ports and fails; after, PASS. Vivado: the build of commit 40daa93 completes.
 
 ## BUG-216 — KV260 build: the MMCM override of BUG-198 did not take effect (FPGA build script)
 
@@ -4781,5 +4780,5 @@ fails. Unknown mismatches remain FAIL. Stock external code and RTL are unchanged
 - **After:** `clk_kv260` sets the override after the first validation, a second validation
   propagates the result, and only `clk60`'s `FREQ_HZ` is written. `make_bd` prints the wizard's
   override flag and dividers.
-- **Test:** `fpga/build.sh kv260`: before, +199.2 ppm; after, to be confirmed by the rerun, which
-  must print about 59999400 Hz (-10 ppm).
+- **Test:** `fpga/build.sh kv260`: before, +199.2 ppm; after, `MMCM: override true, x12.000 /
+  1 / 20.000` and `PBE clock: 59999400 Hz (-10.0 ppm from 60 MHz)` (commit 40daa93).
