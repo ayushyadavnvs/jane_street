@@ -4741,3 +4741,51 @@ fails. Unknown mismatches remain FAIL. Stock external code and RTL are unchanged
   ```
 - **Test:** `tb_eth` on the netlist of GDS run 43698688003 (Icarus 13): before, 4 errors;
   after, PASS (19 checks). RTL: PASS before and after (19 checks).
+
+## BUG-214 — the figures' CAN decoder dropped the stuff bit after the last CRC bit (tool)
+
+- **Where:** `docs/figures/decode.py`, `can_frame` (D142); seen in the first CAN figure, where
+  the ACK box sat one bit early, over the CRC delimiter, and was drawn as a missing ACK.
+- **Cause:** ISO 11898-1 stuffs from SOF to the end of the CRC sequence, so a stuff bit follows
+  the last CRC bit when the CRC ends in five equal bits (0x05E0 of engine 1's 0x400 frame ends in
+  five 0s). The decoder switched stuffing off as soon as it had the last CRC bit, before checking
+  for the stuff bit that follows it, so every later field was one bit early.
+- **Before:**
+  ```
+  if need and n == need - 10:          # after the CRC: no more stuffing
+      stuffing = False
+  ```
+  (after the bit was taken, at the end of the loop)
+- **After:** the stuff check runs first, then stuffing stops from the CRC delimiter on:
+  ```
+  if stuffing and run_n == 5:          # a stuff bit (also after the last CRC bit)
+      ...; continue
+  if need and len(raw) >= need - 10:   # CRC delimiter onwards: not stuffed
+      stuffing = False
+  ```
+- **Test:** `make -C docs/figures check` (`waves.py --check`), "CAN frames: ID, DLC and a
+  dominant ACK slot": before, the 0x400 frame's ACK reads `nack`; after, all five frames of
+  scenario 6 read back with a dominant ACK.
+
+## BUG-215 — the figures' USB decoder skipped a packet sent one bit time after an EOP (tool)
+
+- **Where:** `docs/figures/decode.py`, `usb_packets` (D142); the DATA0 after the first SETUP
+  decoded as `PID 30` with no data.
+- **Cause:** after a packet the decoder skipped every transition up to three bit times past the
+  start of SE0 (SE0, SE0, J). `tb_usb`'s host model, at -1.5 % bit rate, starts DATA0's SYNC one
+  bit of J after the EOP, inside that window, so the SYNC's first K was skipped and decoding began
+  mid-SYNC, two bits late.
+- **Before:**
+  ```
+  t_end = se0_at + 3 * bit_ns     # SE0 SE0 J
+  while i < len(trans) and trans[i] < t_end:
+  ```
+- **After:** a packet ends with its two bit times of SE0; only the J transition half a bit later
+  is skipped:
+  ```
+  t_end = se0_at + 2 * bit_ns     # the SE0 of the EOP (then one bit of J)
+  while i < len(trans) and trans[i] < t_end + 0.5 * bit_ns:
+  ```
+- **Test:** `make -C docs/figures check`, "USB: every SETUP token is followed by a DATA0 packet"
+  and "the first request": before, `['DATA0', 'PID 30']` and no bytes; after, `['DATA0']` and
+  `80 06 00 01 00 00 40 00`.

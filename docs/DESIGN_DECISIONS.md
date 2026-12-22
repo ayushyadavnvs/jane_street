@@ -4296,3 +4296,77 @@ host protocol; the benches' own models are not used.
 **Alternatives.** Adding dumps to each bench (`PBE_SIGROK`, as `proto2_verify.py` does: more
 edits to benches that pass); the third-party cocotb bus models (none of these eight protocols
 is among them).
+
+## D142. Waveform figures drawn from the testbenches, with the fields decoded from the pins
+
+**Decision.** The write-up and the website show the protocols on the wire with figures made by
+`docs/figures/waves.py` (`make -C docs/figures`): USB low speed (a GET_DESCRIPTOR transfer),
+10BASE-T (transmit start, FCS and TP_IDL, a received frame with the RX FIFO pushes), CAN
+(arbitration between the two engines, a bit error and its error frame), I2C and SPI, UART and
+I2C at once, and DShot600 from the blind benchmark. Each comes from a real bench compiled as
+`make test` compiles it, plus a second root module (`fig_dump`, generated in `build/`) that dumps
+the pins through hierarchical references; `tb_can` is run with its existing `+ONLY=` selector.
+A run whose bench exits non-zero or prints FAIL stops the build, so every figure is a passing
+run. The labels come from small decoders (`decode.py`) written from the specifications that read
+only the dumped pins, so a figure shows what the line carries; `make check` compares them with
+values the benches send. `site/build.py` copies the SVGs into an "On the wire" gallery.
+
+**Alternatives.** Screenshots from GTKWave or Surfer (not reproducible, and labels by hand);
+WaveDrom diagrams (drawn, not simulated); turning on the existing `PBE_SIGROK` dumps (they cover
+eight benches, not `tb_eth` or `tb_dshot`, and write one fixed VCD per bench; the extra root
+module needs no bench edit, as D141's `blind_probe.sv` does); labelling from the bench's
+intended values (would show what was meant, not what is on the wire).
+
+**Why.** The judges weigh how clearly the write-up explains the design. A waveform with its
+fields decoded shows in one look what the line coder, the CRC unit and a program each do, and
+because it is regenerated from passing benches it cannot drift from the RTL. The SVGs sit on a
+light panel with dark ink, like the block diagrams, so they read the same in light and dark
+mode. Nothing in `src/` or in any bench's checks changes.
+
+## D143. The write-up: a first page in plain words, and only what exists and was checked
+
+**Decision.** `docs/WRITEUP.md` opens with one page that says what the chip is, why it is built
+this way and what the evidence is, then keeps the structure (architecture, instruction set,
+generality evidence, protocols, USB and Ethernet, verification, layout, FPGA and host, limits).
+Sentences are shorter; each chip-specific term (engine, host, tick, OSR/ISR, line coder) is
+defined once where it first appears; every number and D/BUG citation that supports a claim is
+kept. For the frozen submission the write-up describes what exists and was checked: the
+"what we would do next" section is removed, and the formal row states how BUG-165's timer range
+was settled (D135) instead of calling it open. Design limits stay as design facts: CAN's
+protocol-specific block, USB full speed with D116's numbers, the benchmark's four instruction-set
+gaps, Ethernet without CSMA/CD. The website's FPGA card says what is checked instead of what is
+in progress.
+
+**Alternatives.** A separate short summary file (two documents to keep consistent); keeping the
+future-work section (the owner asked that the frozen repository describe what exists).
+
+**Why.** The FAQ weighs the write-up's readability heavily, and a hardware engineer new to the
+project should know after one page what the chip does and why to believe it.
+
+## D148. Website: the protocols as package tiles with a readout, the waveforms as an oscilloscope
+
+**Decision.** Two sections of the website (D105, D131, D142) change form; their content is still
+generated from the repository by `site/build.py`.
+- **Protocols:** each protocol is a compact tile drawn like an IC package (pin stubs, a pin-1 dot
+  in its group's colour): number, name, program size and a small trace in the protocol's signal
+  style (`SIGNAL` in `site/build.py`: asynchronous frames, a clock and a data line, pulse widths,
+  Manchester, a differential NRZI pair, or several lines), its bits seeded from the name. With a
+  fine pointer the tiles magnify with nearness to the cursor (up to 1.17x) and the nearest tile's
+  trace runs. The full row from `README.md` (what is tested, the hardware group and its meaning)
+  moves to a readout panel that follows the cursor or a tap, so the grid stays compact; on
+  narrow screens the readout is a bottom sheet. Filters dim the other groups instead of hiding
+  them. A protocol with a capture (`PROTO_WAVE`) gets an "On the scope" button.
+- **On the wire:** the seven testbench captures (D142) are channels of one oscilloscope: a screen
+  that draws the selected capture behind a sweeping beam, cycles through the channels while on
+  screen until the reader picks one or hovers the screen, and links each to its full-size SVG.
+  The figures are light SVGs (also used in the write-up); on the dark screen they are shown
+  through a CSS `invert` + `hue-rotate(180deg)` filter, which keeps each trace's hue.
+- **Alternatives.** A static gallery (D142's first form) and the earlier cards carrying all the
+  text: readable but long, and every card looked the same. Regenerating dark versions of the
+  figures: a second copy of each to keep in step; the filter needs none.
+- The tile class is `ptile`, not `chip`: the block diagram's SVG already uses `.chip` for the
+  die outline, and the first version's `.chip` rules and selectors reached it (the script's tile
+  list started with the diagram's rectangle, so a click selected the neighbouring protocol).
+- Motion respects `prefers-reduced-motion` (no magnification, sweep, trace scrolling or auto-cycle);
+  checked with Playwright at 1280 px and on an iPhone 13 profile: no console errors, no page
+  overflow, the readout and the scope link work by mouse and by touch.

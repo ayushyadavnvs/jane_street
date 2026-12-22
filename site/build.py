@@ -7,12 +7,15 @@ Everything on the page comes from the repository, so it stays current without ha
   - block diagrams and the instruction table: diagrams/pbe-diagrams.html (one source)
   - layout numbers: metrics.csv from the latest gds run (if given), else the values below
   - the FPGA and host-software section: host/README.md (examples, test count), fpga/README.md
+  - the oscilloscope ("On the wire"): docs/figures/wave_*.svg, drawn from the testbenches (D142)
 
 Usage: python3 site/build.py --out _site [--metrics metrics.csv] [--render gds_render.png]
                              [--viewer] [--run-url URL] [--commit SHA]
 """
 import argparse
 import csv
+import hashlib
+import json
 import html
 import re
 import shutil
@@ -48,6 +51,108 @@ GROUP_LABEL = {
     "c": ("New, general hardware", "Needed new hardware, built to be general and shared by other protocols"),
     "d": ("Protocol hardware", "Needs protocol-specific hardware (CAN's bit-synchronous block)"),
 }
+
+# The "On the wire" gallery (D142): waveforms drawn from the testbenches by docs/figures/waves.py.
+WAVES = [
+    ("usb", "USB", "wave_usb.svg", "USB 1.1 low speed",
+     "A GET_DESCRIPTOR request: the engine checks SETUP and DATA0 and ACKs, NAKs an IN until the host has queued "
+     "the data, then answers with DATA1 by itself about 3 bit times after the host's end of packet."),
+    ("eth", "10BASE-T", "wave_ethernet.svg", "10BASE-T Ethernet",
+     "Manchester on TD+/TD-: preamble, SFD and address; the FCS from the CRC-32 unit and TP_IDL; a received frame "
+     "on RD with the bytes engine 1 pushes into its RX FIFO."),
+    ("canarb", "CAN arb", "wave_can_arbitration.svg", "CAN arbitration",
+     "Both engines as CAN nodes: ID 0x400 beats 0x401 at the last ID bit, where engine 0 stops driving in the same "
+     "bit and then acknowledges the winner's frame."),
+    ("canerr", "CAN error", "wave_can_error.svg", "CAN error frame",
+     "A forced bit error: engine 0's error flag from the next bit, the other node's flag, the delimiter, and the "
+     "frame sent again."),
+    ("i2cspi", "I2C · SPI", "wave_i2c_spi.svg", "I2C and SPI",
+     "The I2C controller writes two bytes, then reads them back after a repeated START; one SPI mode-0 exchange."),
+    ("dual", "2 at once", "wave_concurrent.svg", "Two protocols at once",
+     "Engine 0 sends UART bytes while engine 1 starts an I2C write: two unchanged programs, placed on their pins by "
+     "PIN_BASE and PIN_OWN."),
+    ("dshot", "DShot", "wave_dshot.svg", "DShot600, from the blind benchmark",
+     "One frame: 16 bits at 600 kbit/s with the checksum from the CRC unit, a program written with no RTL change."),
+]
+
+# Which capture shows each protocol (by its number in README.md), for the grid's "on the scope" link.
+PROTO_WAVE = {1: "dual", 2: "i2cspi", 4: "i2cspi", 10: "usb", 11: "canarb", 19: "eth", 26: "dshot"}
+
+# The signal style of each protocol, for the small trace on its tile:
+#   async: idle-high frames (start, 8 data bits, stop); sync: a clock and a data line;
+#   pulse: pulse-width or pulse-distance bits; manch: Manchester; diff: a differential NRZI pair;
+#   multi: several independent lines (logic analyser / generator)
+SIGNAL = {1: "async", 2: "sync", 3: "sync", 4: "sync", 5: "sync", 6: "sync", 7: "pulse", 8: "async",
+          9: "pulse", 10: "diff", 11: "async", 12: "sync", 13: "sync", 14: "sync", 15: "sync", 16: "multi",
+          17: "sync", 18: "diff", 19: "manch", 20: "async", 21: "async", 22: "async", 23: "pulse",
+          24: "pulse", 25: "sync", 26: "pulse", 27: "sync"}
+
+
+def tile_trace(kind, seed):
+    """A small SVG trace in the protocol's style, two periods wide so it can scroll seamlessly."""
+    bits = [(seed >> i) & 1 for i in range(32)]
+    W, P = 240, 120                      # drawn width, period (the visible window is P wide)
+    hi, lo = 4, 16
+    paths = []
+
+    def nrz(levels, step, y_hi, y_lo):
+        x, y = 0.0, y_hi if levels[0] else y_lo
+        d = f"M0,{y}"
+        for lv in levels:
+            ny = y_hi if lv else y_lo
+            if ny != y:
+                d += f"V{ny}"
+                y = ny
+            x += step
+            d += f"H{x:.1f}"
+        return d
+
+    if kind == "async":
+        lv = [1, 1]
+        for k in range(2):
+            lv += [0] + bits[k * 8:k * 8 + 8] + [1, 1]
+        step = P / len(lv)
+        paths.append(nrz(lv * 2, step, hi, lo))
+    elif kind == "sync":
+        n = 12
+        step = P / (2 * n)
+        clk = [0, 1] * n
+        paths.append(nrz(clk * 2, step, 2, 9))
+        data = []
+        for b in bits[:n]:
+            data += [b, b]
+        paths.append(nrz(data * 2, step, 12, 19))
+    elif kind == "pulse":
+        lv = []
+        for b in bits[:10]:
+            lv += [1, 1, 0, 0] if b else [1, 0, 0, 0]
+        step = P / len(lv)
+        paths.append(nrz(lv * 2, step, hi, lo))
+    elif kind == "manch":
+        lv = []
+        for b in bits[:16]:
+            lv += [0, 1] if b else [1, 0]
+        step = P / len(lv)
+        paths.append(nrz(lv * 2, step, hi, lo))
+    elif kind == "diff":
+        lv, cur = [], 1
+        for b in bits[:20]:
+            if b == 0:
+                cur ^= 1
+            lv.append(cur)
+        step = P / len(lv)
+        paths.append(nrz(lv * 2, step, 2, 9))
+        paths.append(nrz([1 - v for v in lv] * 2, step, 12, 19))
+    else:  # multi
+        for j in range(3):
+            lv = [(seed >> ((i * 3 + j) % 31)) & 1 for i in range(16)]
+            step = P / len(lv)
+            y0 = 2 + j * 6.5
+            paths.append(nrz(lv * 2, step, y0, y0 + 4.5))
+    body = "".join(f'<path d="{d}"/>' for d in paths)
+    return (f'<svg class="trace" viewBox="0 0 {P} 21" preserveAspectRatio="none" aria-hidden="true">'
+            f'<g class="tr">{body}</g></svg>')
+
 
 
 def md_inline(text):
@@ -135,6 +240,7 @@ def main():
 
     words = []
     cards = []
+    pdata = []
     for row in protos:
         num, name, prog, tested = row[0], row[1], row[2], row[3]
         n = int(num)
@@ -142,13 +248,19 @@ def main():
         sizes = [int(x) for x in re.findall(r"\((\d+)\)", prog)]
         words += sizes
         size = " + ".join(str(s) for s in sizes) + " words" if sizes else md_inline(prog)
+        short = re.sub(r"\s*\(.*?\)", "", re.sub(r"`", "", name)).strip()
+        seed = int.from_bytes(hashlib.sha1(short.encode()).digest()[:4], "little") | 1
+        total = sum(sizes)
         cards.append(
-            f'<article class="proto g{g}" data-group="{g}">'
-            f'<div class="ptop"><span class="pnum">{n:02d}{" · blind" if n in BLIND else ""}</span>'
-            f'<span class="badge b{g}">{GROUP_LABEL[g][0]}</span></div>'
-            f"<h3>{md_inline(name)}</h3>"
-            f'<p class="psize">{size}</p>'
-            f'<p class="ptest">{md_inline(tested)}</p></article>')
+            f'<button class="ptile g{g}" type="button" data-group="{g}" data-i="{len(pdata)}"'
+            f' aria-label="{html.escape(short)}">'
+            f'<span class="cn">{n:02d}{"<i>blind</i>" if n in BLIND else ""}</span>'
+            f'<span class="cname">{html.escape(short)}</span>'
+            f'{tile_trace(SIGNAL.get(n, "async"), seed)}'
+            f'<span class="cw">{total if total else "shared"}<small>{" w" if total else ""}</small></span></button>')
+        pdata.append({"n": n, "name": md_inline(name), "group": g, "glabel": GROUP_LABEL[g][0],
+                      "gdesc": GROUP_LABEL[g][1], "size": size, "tested": md_inline(tested),
+                      "blind": n in BLIND, "wave": PROTO_WAVE.get(n, "")})
     counts = {g: sum(1 for r in protos if GROUP.get(int(r[0])) == g) for g in "abcd"}
 
     layer_cards = "".join(
@@ -169,6 +281,14 @@ def main():
         shutil.copy(SITE / "assets" / "gds_render.jpg", out / render_name)
     shutil.copy(ROOT / "diagrams" / "pbe-diagrams.html", out / "diagrams.html")
     shutil.copy(SITE / "assets" / "favicon.svg", out / "assets" / "favicon.svg")
+    (out / "assets" / "waves").mkdir()
+    scope_keys = []
+    wdata = {}
+    for key, label, name, title, cap in WAVES:
+        shutil.copy(ROOT / "docs" / "figures" / name, out / "assets" / "waves" / name)
+        wdata[key] = {"src": f"assets/waves/{name}", "title": title, "cap": cap}
+        scope_keys.append(f'<button type="button" class="key" data-w="{key}" aria-pressed="false">'
+                          f'{html.escape(label)}</button>')
 
     def ns(x):
         return f"{x:+.2f} ns"
@@ -197,6 +317,9 @@ def main():
         "HOST_EXAMPLES": "\n".join(
             f"<tr><td>{md_inline(e[0])}</td><td>{md_inline(e[1])}</td><td>{md_inline(e[2])}</td></tr>"
             for e in examples),
+        "SCOPE_KEYS": "\n".join(scope_keys),
+        "PDATA": json.dumps(pdata).replace("</", "<\\/"),
+        "WDATA": json.dumps(wdata).replace("</", "<\\/"),
         "HOST_TESTS": host_tests, "FPGA_LUTS": luts, "FPGA_BOARDS": boards,
     }
     for k, v in repl.items():
