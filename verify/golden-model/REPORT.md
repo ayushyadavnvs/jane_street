@@ -898,6 +898,7 @@ coverage tools (BUG-217-220).
 |---|---|---|
 | Coverage, every bench | `make coverage-ethernet` (D145; Verilator 5.051) | the 34 SV benches of `make test` (`tb_la` also with +QUAD), `verify/ethernet/`'s three boundary benches, `tb_coverage_gaps`, `tb_spec_boundaries`, the two closure benches, the differential, both line sweeps, Ethernet directed, wide CRC and wire vectors: 48 data files, all PASS; 219/219 bins |
 | | before -> after (same RTL, one campaign) | line 320/322 -> 321/322, branch 593/620 -> 617/620, expression 1050/1112 -> 1102/1112, toggle 6954/7846 -> 7593/7846 (main's `make coverage` set: 310, 563, 1034, 6066) |
+| | `make coverage` (the default target, without the four Ethernet benches) | exit 0: 38 bench runs PASS, differential and line sweep PASS; 140/140 bins; line 319/322, branch 608/620, expression 1098/1112, toggle 7492/7846 |
 | | `verify/coverage/GAPS.md` | each point the campaign misses that cannot be hit, with the reason; two proven unreachable by ABC PDR (`unreachable.py`: PASS, PASS) |
 | | `make test-coverage-tools` | 10 harness tests PASS (every `tb_*.sv` in the campaign; module copies counted once, BUG-220) |
 | Manchester round trip | `make formal FORMAL_BLOCK=ethernet` (D146) | 21/21 tasks matched in 5 min 52 s: 4 induction, 13 bounded, 4 covers; the round trip at 4, 5, 6, 8 and 20 clocks a bit, polarity 0 and 1, all 256 payloads, to depths 177-841 (ABC bmc3, 9-113 s each) |

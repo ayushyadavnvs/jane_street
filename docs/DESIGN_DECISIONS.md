@@ -4331,6 +4331,10 @@ and `verify/coverage/GAPS.md` gives the reason for each that cannot be hit.
 | + the 22 benches | 321/322 | 596/620 | 1059/1112 | 7065/7846 | 219/219 |
 | + the two closure benches | 321/322 | 617/620 | 1102/1112 | 7593/7846 | 219/219 |
 
+The default `make coverage` (no Ethernet benches, 140 bins) runs 38 benches, the differential and
+the line sweep, exit 0: 140/140 bins, line 319/322, branch 608/620, expression 1098/1112, toggle
+7492/7846.
+
 The closure benches stay inside what the chip can do: unit-level stimulus keeps the engine's side
 of each interface (one of OUT/IN/LINECTL per clock, OUT only when ready, configuration changed only
 while a coder is cleared); chip-level stimulus goes through the host port and the pins. They check
