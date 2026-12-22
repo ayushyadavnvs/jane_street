@@ -4296,3 +4296,49 @@ host protocol; the benches' own models are not used.
 **Alternatives.** Adding dumps to each bench (`PBE_SIGROK`, as `proto2_verify.py` does: more
 edits to benches that pass); the third-party cocotb bus models (none of these eight protocols
 is among them).
+
+## D142. Waveform figures drawn from the testbenches, with the fields decoded from the pins
+
+**Decision.** The write-up and the website show the protocols on the wire with figures made by
+`docs/figures/waves.py` (`make -C docs/figures`): USB low speed (a GET_DESCRIPTOR transfer),
+10BASE-T (transmit start, FCS and TP_IDL, a received frame with the RX FIFO pushes), CAN
+(arbitration between the two engines, a bit error and its error frame), I2C and SPI, UART and
+I2C at once, and DShot600 from the blind benchmark. Each comes from a real bench compiled as
+`make test` compiles it, plus a second root module (`fig_dump`, generated in `build/`) that dumps
+the pins through hierarchical references; `tb_can` is run with its existing `+ONLY=` selector.
+A run whose bench exits non-zero or prints FAIL stops the build, so every figure is a passing
+run. The labels come from small decoders (`decode.py`) written from the specifications that read
+only the dumped pins, so a figure shows what the line carries; `make check` compares them with
+values the benches send. `site/build.py` copies the SVGs into an "On the wire" gallery.
+
+**Alternatives.** Screenshots from GTKWave or Surfer (not reproducible, and labels by hand);
+WaveDrom diagrams (drawn, not simulated); turning on the existing `PBE_SIGROK` dumps (they cover
+eight benches, not `tb_eth` or `tb_dshot`, and write one fixed VCD per bench; the extra root
+module needs no bench edit, as D141's `blind_probe.sv` does); labelling from the bench's
+intended values (would show what was meant, not what is on the wire).
+
+**Why.** The judges weigh how clearly the write-up explains the design. A waveform with its
+fields decoded shows in one look what the line coder, the CRC unit and a program each do, and
+because it is regenerated from passing benches it cannot drift from the RTL. The SVGs sit on a
+light panel with dark ink, like the block diagrams, so they read the same in light and dark
+mode. Nothing in `src/` or in any bench's checks changes.
+
+## D143. The write-up: a first page in plain words, and only what exists and was checked
+
+**Decision.** `docs/WRITEUP.md` opens with one page that says what the chip is, why it is built
+this way and what the evidence is, then keeps the structure (architecture, instruction set,
+generality evidence, protocols, USB and Ethernet, verification, layout, FPGA and host, limits).
+Sentences are shorter; each chip-specific term (engine, host, tick, OSR/ISR, line coder) is
+defined once where it first appears; every number and D/BUG citation that supports a claim is
+kept. For the frozen submission the write-up describes what exists and was checked: the
+"what we would do next" section is removed, and the formal row states how BUG-165's timer range
+was settled (D135) instead of calling it open. Design limits stay as design facts: CAN's
+protocol-specific block, USB full speed with D116's numbers, the benchmark's four instruction-set
+gaps, Ethernet without CSMA/CD. The website's FPGA card says what is checked instead of what is
+in progress.
+
+**Alternatives.** A separate short summary file (two documents to keep consistent); keeping the
+future-work section (the owner asked that the frozen repository describe what exists).
+
+**Why.** The FAQ weighs the write-up's readability heavily, and a hardware engineer new to the
+project should know after one page what the chip does and why to believe it.

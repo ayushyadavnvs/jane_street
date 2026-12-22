@@ -113,6 +113,12 @@ h3 { margin: 0; font-size: 17px; }
 .scroll svg { display: block; width: 100%; height: auto; min-width: 760px; }
 .scroll.narrow svg { min-width: 520px; max-width: 700px; margin: 0 auto; }
 .fig[hidden] { display: none; }
+.waves { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); }
+.wavefig { margin: 0; min-width: 0; }
+.wavefig a { display: block; overflow-x: auto; border-radius: 10px; border: 1px solid var(--rule); background: #ffffff; }
+.wavefig img { display: block; width: 100%; height: auto; min-width: 720px; }
+.wavefig figcaption { margin-top: 8px; color: var(--muted); font-size: 14px; max-width: 90ch; }
+.wavefig figcaption b { color: var(--fg); font-weight: 600; }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 22px; font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 12px; }
 .legend span { display: inline-flex; align-items: center; gap: 8px; }
 .legend i { width: 22px; height: 3px; border-radius: 2px; display: inline-block; }
@@ -196,7 +202,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: 
 <nav><div class="wrap">
   <a class="logo" href="#top"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="7" y="7" width="18" height="18" rx="2" fill="none" stroke="#e6b450" stroke-width="2"/><rect x="12" y="12" width="8" height="8" fill="#e6b450"/><path d="M11 2v5M16 2v5M21 2v5M11 25v5M16 25v5M21 25v5M2 11h5M2 16h5M2 21h5M25 11h5M25 16h5M25 21h5" stroke="#e28c5a" stroke-width="2"/></svg>PBE</a>
   <div class="links">
-    <a href="#architecture">Architecture</a><a href="#protocols">Protocols</a><a href="#verification">Verification</a><a href="#silicon">Silicon</a><a href="#prototype">FPGA &amp; software</a><a href="{{WRITEUP}}">Write-up</a>
+    <a href="#architecture">Architecture</a><a href="#protocols">Protocols</a><a href="#wire">On the wire</a><a href="#verification">Verification</a><a href="#silicon">Silicon</a><a href="#prototype">FPGA &amp; software</a><a href="{{WRITEUP}}">Write-up</a>
     <a class="gh" href="{{REPO}}">GitHub ↗</a>
   </div>
 </div></nav>
@@ -282,6 +288,14 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: 
   <p class="note"><b style="color:var(--data)">Program only</b>: written after the hardware it runs on existed, no RTL change; “blind” marks the benchmark. <b style="color:var(--ctrl)">General hardware</b>: the first programs, which shaped the shared hardware. <b style="color:var(--new)">New, general hardware</b>: needed new blocks, built to be general and shared by other protocols. <b style="color:var(--pin)">Protocol hardware</b>: CAN's bit-synchronous block, the one protocol-specific unit.</p>
 </div></section>
 
+<section id="wire"><div class="wrap">
+  <div class="sh"><div class="eyebrow">On the wire</div><h2>The pins, from the testbenches</h2>
+    <p>Each figure is a passing run of a real testbench: its pins dumped to a VCD and its fields decoded back from those pins by a small decoder written from the specification, so the labels show what the line carries. <code>make -C docs/figures</code> rebuilds them. Click a figure for full size.</p></div>
+  <div class="waves">
+{{WAVES}}
+  </div>
+</div></section>
+
 <section id="verification"><div class="wrap">
   <div class="sh"><div class="eyebrow">Verification</div><h2>Independent layers, each catching what the others miss</h2>
     <p>Directed testbenches against device models, a golden model compared every clock, third-party decoders, formal proofs, mutation testing and gate-level simulation on the routed netlist, under two simulators.</p></div>
@@ -326,7 +340,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: 
   <div class="three">
     <div class="card"><div class="ic">FPGA · {{FPGA_BOARDS}}</div><h3>The chip, unchanged, at 60 MHz</h3><p><code>src/</code> as it is, with a block-RAM model of the SRAM macro (same name, ports and read timing) and <code>pbe_axi_host</code>: FIFOs, hardware flow control and an RX drain, so Linux on the ARM cores can stream Ethernet. Yosys estimate: {{FPGA_LUTS}} LUTs on Zynq-7000.</p></div>
     <div class="card"><div class="ic">HOST LIBRARY · pbe</div><h3>One API, three backends</h3><p><code>zynq</code> (Linux on the board, UIO or <code>/dev/mem</code>), <code>sim</code> (the RTL through cocotb, the same code as on the board) and the RP2350 demo board in MicroPython. A reset or a deselected design is detected and the programs are reloaded.</p></div>
-    <div class="card"><div class="ic">STATUS</div><h3>Checked in simulation, board next</h3><p>{{HOST_TESTS}} cocotb tests run the library and every example against the RTL on every push. The Vivado build and the bring-up with real devices are in progress: board results will be added here when they exist.</p></div>
+    <div class="card"><div class="ic">CHECKED</div><h3>Tested against the RTL</h3><p>{{HOST_TESTS}} cocotb tests run the library and every example against the RTL on every push. Vivado build scripts cover both boards; a Yosys estimate sizes the design for a Zynq-7020.</p></div>
   </div>
   <div class="tablewrap" style="margin-top:18px"><table>
     <thead><tr><th>Example</th><th>Protocol</th><th>Device</th></tr></thead>

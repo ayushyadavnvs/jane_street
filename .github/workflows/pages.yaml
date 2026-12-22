@@ -8,7 +8,7 @@ name: pages
 on:
   push:
     branches: [main]
-    paths: [site/**, diagrams/**, README.md, docs/DESIGN_DECISIONS.md, docs/BUG_LOG.md, pbe_v1/test/**, .github/workflows/pages.yaml]
+    paths: [site/**, diagrams/**, docs/figures/**, README.md, docs/DESIGN_DECISIONS.md, docs/BUG_LOG.md, pbe_v1/test/**, .github/workflows/pages.yaml]
   workflow_run:
     workflows: [gds]
     types: [completed]

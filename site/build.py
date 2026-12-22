@@ -7,6 +7,7 @@ Everything on the page comes from the repository, so it stays current without ha
   - block diagrams and the instruction table: diagrams/pbe-diagrams.html (one source)
   - layout numbers: metrics.csv from the latest gds run (if given), else the values below
   - the FPGA and host-software section: host/README.md (examples, test count), fpga/README.md
+  - the "On the wire" gallery: docs/figures/wave_*.svg, drawn from the testbenches (D142)
 
 Usage: python3 site/build.py --out _site [--metrics metrics.csv] [--render gds_render.png]
                              [--viewer] [--run-url URL] [--commit SHA]
@@ -48,6 +49,29 @@ GROUP_LABEL = {
     "c": ("New, general hardware", "Needed new hardware, built to be general and shared by other protocols"),
     "d": ("Protocol hardware", "Needs protocol-specific hardware (CAN's bit-synchronous block)"),
 }
+
+# The "On the wire" gallery (D142): waveforms drawn from the testbenches by docs/figures/waves.py.
+WAVES = [
+    ("wave_usb.svg", "USB 1.1 low speed",
+     "A GET_DESCRIPTOR request: the engine checks SETUP and DATA0 and ACKs, NAKs an IN until the host has queued "
+     "the data, then answers with DATA1 by itself about 3 bit times after the host's end of packet."),
+    ("wave_ethernet.svg", "10BASE-T Ethernet",
+     "Manchester on TD+/TD-: preamble, SFD and address; the FCS from the CRC-32 unit and TP_IDL; a received frame "
+     "on RD with the bytes engine 1 pushes into its RX FIFO."),
+    ("wave_can_arbitration.svg", "CAN arbitration",
+     "Both engines as CAN nodes: ID 0x400 beats 0x401 at the last ID bit, where engine 0 stops driving in the same "
+     "bit and then acknowledges the winner's frame."),
+    ("wave_can_error.svg", "CAN error frame",
+     "A forced bit error: engine 0's error flag from the next bit, the other node's flag, the delimiter, and the "
+     "frame sent again."),
+    ("wave_i2c_spi.svg", "I2C and SPI",
+     "The I2C controller writes two bytes, then reads them back after a repeated START; one SPI mode-0 exchange."),
+    ("wave_concurrent.svg", "Two protocols at once",
+     "Engine 0 sends UART bytes while engine 1 starts an I2C write: two unchanged programs, placed on their pins by "
+     "PIN_BASE and PIN_OWN."),
+    ("wave_dshot.svg", "DShot600, from the blind benchmark",
+     "One frame: 16 bits at 600 kbit/s with the checksum from the CRC unit, a program written with no RTL change."),
+]
 
 
 def md_inline(text):
@@ -169,6 +193,15 @@ def main():
         shutil.copy(SITE / "assets" / "gds_render.jpg", out / render_name)
     shutil.copy(ROOT / "diagrams" / "pbe-diagrams.html", out / "diagrams.html")
     shutil.copy(SITE / "assets" / "favicon.svg", out / "assets" / "favicon.svg")
+    (out / "assets" / "waves").mkdir()
+    wave_figs = []
+    for name, title, cap in WAVES:
+        shutil.copy(ROOT / "docs" / "figures" / name, out / "assets" / "waves" / name)
+        src = f"assets/waves/{name}"
+        wave_figs.append(
+            f'<figure class="wavefig"><a href="{src}"><img src="{src}" loading="lazy" '
+            f'alt="{html.escape(title)}: {html.escape(cap)}"></a>'
+            f"<figcaption><b>{html.escape(title)}.</b> {html.escape(cap)}</figcaption></figure>")
 
     def ns(x):
         return f"{x:+.2f} ns"
@@ -197,6 +230,7 @@ def main():
         "HOST_EXAMPLES": "\n".join(
             f"<tr><td>{md_inline(e[0])}</td><td>{md_inline(e[1])}</td><td>{md_inline(e[2])}</td></tr>"
             for e in examples),
+        "WAVES": "\n".join(wave_figs),
         "HOST_TESTS": host_tests, "FPGA_LUTS": luts, "FPGA_BOARDS": boards,
     }
     for k, v in repl.items():

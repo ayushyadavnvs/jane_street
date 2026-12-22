@@ -1,13 +1,16 @@
 # Programmable Bit Engine: a protocol-emulator chip
 
 Entry for the Jane Street protocol emulator ASIC competition (Tiny Tapeout, IHP CMOS5L 130 nm,
-8×4 tiles, 60 MHz). Two programmable engines run 27 protocols, from UART and I2C to USB and
-10BASE-T Ethernet, as programs loaded at run time; line coding, CRC and timing are shared
-hardware that any program can use.
+8×4 tiles, 60 MHz). The chip has two small bit-level processors, called engines. Each runs a
+protocol as a program loaded at run time, and both share hardware that any program can use:
+line coding (NRZ, NRZI, Manchester), CRC up to 32 bits, parity and timeouts. Together they run
+27 protocols, from UART and I2C to CAN, USB and 10BASE-T Ethernet. Eight of them come from a
+blind benchmark, listed before any attempt and written with no RTL change.
 
 **Start here:**
-[`docs/WRITEUP.md`](docs/WRITEUP.md) (the write-up: architecture, instruction set, the generality
-evidence, USB and Ethernet, verification, layout, limits) ·
+[`docs/WRITEUP.md`](docs/WRITEUP.md) (the write-up: what the chip is and why, the architecture,
+the generality evidence, USB and Ethernet with waveforms from simulation, verification, layout,
+limits) ·
 [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md) (from a fresh clone to a UART in simulation
 in about five minutes, then the FPGA and the demo board) ·
 [`docs/BOARD_PARTS.md`](docs/BOARD_PARTS.md) (what each protocol needs on the board) ·
@@ -22,6 +25,7 @@ in about five minutes, then the FPGA and the demo board) ·
 | `fpga/` | FPGA prototype (D117-D129): the chip unchanged in a Kria KV260 or ZedBoard with `pbe_axi_host` (AXI4-Lite → the host port), Vivado scripts, pin maps, and the bring-up and test plan with real devices (`fpga/README.md`) |
 | `host/` | Host software: the `pbe` Python library (zynq and simulation backends), the RP2350 demo board's MicroPython module, examples for each protocol, and their tests against the RTL (`make -C host test`) |
 | `diagrams/pbe-diagrams.html` | Block diagrams and instruction format (open in a browser) |
+| `docs/figures/` | The write-up's figures: block diagrams, and waveforms drawn from the testbenches with their fields decoded from the pins (`make -C docs/figures`, D142) |
 | `site/` | The project website (D105): `site/build.py` builds it from this repository and the latest GDS run; the `pages` workflow publishes it to GitHub Pages with the 3D layout viewer |
 | `verify/` | Independent verification (D63, D64): the golden model, differential, sigrok and bus-model checks (`verify/golden-model/`, with the reports and evidence), formal properties, reference vectors, coverage, stress and mutation testing; run from `pbe_v1/` with `make` |
 | `macros/` | The program memory's SRAM macro (D62, D82): IHP's views and simulation model; the flow steps are in `docs/SRAM_8x4_FLOW_STEPS.md` |
@@ -84,7 +88,7 @@ The design is checked by several independent layers; details in [`verify/README.
 | Gate level | 14 testbenches on the routed netlist from the Tiny Tapeout flow (`gl_regression`), and the cocotb test in `gl_test` |
 | Golden model + random differential testing | A Python model written from the specification, compared every clock with the RTL on random programs and host traffic (the Ethernet round: 1,000 seeds, about 21 million clocks) |
 | Independent decoders and bus models | sigrok's stock decoders (UART, SPI, I2C, 1-Wire, Modbus, WS2812, USB, CAN, JTAG, SWD, PS/2) and third-party cocotb bus models agree with the testbenches |
-| Formal (SymbiYosys) | Full proofs for the FIFO and the host SPI port; bounded checks for the line coder, the engine, CAN mode and the Manchester receiver; every expected result matches (one induction proof of the Manchester timer's range is still open, BUG-165) |
+| Formal (SymbiYosys) | Full proofs for the FIFO and the host SPI port; bounded checks for the line coder, the engine, CAN mode and the Manchester receiver; the Manchester timer's range by enumeration of every reachable state (D135) |
 | Mutation testing | Deliberately injected RTL bugs, all caught by the test suite: 24 in the core, 14 more in the Ethernet hardware |
 | Reference vectors | CRC configurations up to 32 bits from the reveng catalogue; USB, Modbus, HDLC and Ethernet frames from independent references |
 | Functional coverage and stress | 130/130 functional coverage bins under Verilator 5.051 (line 98.5 %, branch 94.5 %), and 219/219 for the Ethernet round; clock error, edge jitter, glitches, a slow host and both engines at once |
@@ -92,8 +96,8 @@ The design is checked by several independent layers; details in [`verify/README.
 | Lint and CI | Verilator `-Wall` lint, the unit benches under Verilator and Icarus with identical logs (a race check, D80), and `make test` on every push |
 
 Every design decision is recorded with its alternatives in
-[`docs/DESIGN_DECISIONS.md`](docs/DESIGN_DECISIONS.md) (138), and every bug with the code
-before and after and the test that caught it in [`docs/BUG_LOG.md`](docs/BUG_LOG.md) (208).
+[`docs/DESIGN_DECISIONS.md`](docs/DESIGN_DECISIONS.md) (140), and every bug with the code
+before and after and the test that caught it in [`docs/BUG_LOG.md`](docs/BUG_LOG.md) (210).
 A one-clock difference between Icarus and Verilator in one CAN unit test turned out to be a
 testbench race (BUG-102); fixing it also exposed a real reset bug in the line coders (BUG-104).
 
@@ -125,8 +129,8 @@ The top module is `tt_um_ayushyadavnvs_pbe` at **60 MHz** (`CLOCK_PERIOD` 16.667
 `info.yaml` and `src/config.json` place and power the two macros as
 `docs/SRAM_8x4_FLOW_STEPS.md` explains. The host port is SPI with 1 or 4 data lanes (D89).
 
-The Tiny Tapeout flow runs on GitHub Actions (`gds` workflow, started by hand while the RTL is
-being finished): LibreLane synthesis, place and route, timing and DRC for IHP `sg13cmos5l`,
+The Tiny Tapeout flow runs on GitHub Actions (`gds` workflow, started by hand):
+LibreLane synthesis, place and route, timing and DRC for IHP `sg13cmos5l`,
 the Tiny Tapeout precheck, and the cocotb test on the routed netlist. `gl_regression` then runs
 14 testbenches on the routed netlist.
 
