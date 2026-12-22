@@ -18,6 +18,10 @@ jobs:
         uses: TinyTapeout/tt-gds-action@ttihp27a
         with:
           pdk: ihp-sg13cmos5l # or ihp-sg13g2
+          # Pinned to the tt-support-tools commit of the last passing run (43698688003, LibreLane
+          # 3.1.0.dev4). Its `main` moved to LibreLane 3.1.0rc1 on 10 December, with which the
+          # SRAM power-stripe step shorts VPWR to SRAM 1's Metal4 and the PDN check fails (BUG-230).
+          tools-ref: 9d13ff3e3e6202090740110438c6a10c1d62ca0f
 
   precheck:
     needs: gds
@@ -25,6 +29,8 @@ jobs:
     steps:
       - name: Run Tiny Tapeout Precheck
         uses: TinyTapeout/tt-gds-action/precheck@ttihp27a
+        with:
+          tools-ref: 9d13ff3e3e6202090740110438c6a10c1d62ca0f   # the same tools as the gds job (BUG-230)
 
   gl_test:
     needs: gds
