@@ -19,6 +19,9 @@ Design decisions D117-D129 (`docs/DESIGN_DECISIONS.md`) explain the choices.
                                                               devices, transceivers, cables
 ```
 
+**Testing on the KV260?** [`TESTING.md`](TESTING.md) is the step-by-step guide for the bench; this
+file is the reference behind it.
+
 ## Contents
 
 | Path | What |
