@@ -4789,3 +4789,34 @@ fails. Unknown mismatches remain FAIL. Stock external code and RTL are unchanged
 - **Test:** `make -C docs/figures check`, "USB: every SETUP token is followed by a DATA0 packet"
   and "the first request": before, `['DATA0', 'PID 30']` and no bytes; after, `['DATA0']` and
   `80 06 00 01 00 00 40 00`.
+
+## BUG-230 — gds workflow: the Tiny Tapeout tools followed `main`, which moved to LibreLane 3.1.0rc1 (flow)
+
+- **Where:** `.github/workflows/gds.yaml`; found by the final GDS run 51053346192 on 32942e4
+  (22 December), the first since run 43698688003 (15 November) on the same `src/`, `info.yaml`,
+  `librelane_plugin_sram_pdn.py` and `odb_stripes.py`.
+- **Cause:** `tt-gds-action@ttihp27a` checks out `TinyTapeout/tt-support-tools` at its `tools-ref`
+  input, default `main`. The passing run got commit 9d13ff3 (5 November, `LIBRELANE_VERSION`
+  3.1.0.dev4); the failing run got a329b99 (10 December, 3.1.0rc1). With 3.1.0rc1 the SRAM
+  power-stripe step (`Project.ExtendPowerStripes`, `odb_stripes.py`, from Tiny Tapeout's
+  `ttihp-cmos5l-sram-example`) leaves shapes shorted to SRAM 1: `[PSM-0043] Shorted shape on net
+  VPWR to instance u_pmem.u_sram1 at (233.090um, 209.185um) - (235.900um, 215.305um), layer:
+  Metal4` (19 PSM-0043 warnings), then `OpenROAD.IRDropReport failed with [PSM-0069] Check
+  connectivity failed on VPWR`, and the flow stopped (one routing DRC error was also reported).
+  The design files had not changed; the tools under them had.
+- **Before:** `uses: TinyTapeout/tt-gds-action@ttihp27a` with only `pdk:`, and the precheck job
+  with no inputs: both took tt-support-tools `main`.
+- **More moved than the tools repository:** the action's tag `ttihp27a` itself moved from
+  e7a50f8 (29 October) to 715292c and later, and the action, not tt-support-tools, chooses the
+  LibreLane version for `ihp-sg13cmos5l` (e7a50f8: `3.1.0.dev4`; 715292c: `3.1.0rc1`) and the
+  precheck's IHP PDK (89d42ee6d2fd9b50b86a1aada6fee6673c3e6008 then,
+  e73adb4045731ddec21634146d536380057f6a26 now). The failing run also reported a fast-corner hold
+  slack of -0.018 ns at `u_pmem.u_sram0/A_ADDR[5]` and one Metal4 routing short to VGND.
+- **After:** the `gds`, `precheck` and `gl_test` jobs use `TinyTapeout/tt-gds-action` (and its
+  `precheck` and `gl_test` sub-actions) at e7a50f8f46f9f8df4b2c9935bfeb1cbc6b6ae4f6, and `gds` and
+  `precheck` pass `tools-ref: 9d13ff3e3e6202090740110438c6a10c1d62ca0f`: the action, LibreLane,
+  the PDK and the tools of the last passing run, so the flow is reproducible. (A first version of
+  this fix pinned only `tools-ref`; its run, 51084058715, still got LibreLane 3.1.0rc1.)
+- **Test:** the `gds` workflow on this change: before, run 51053346192 failed at
+  `OpenROAD.IRDropReport` (PSM-0069); after: the owner's rerun (not runnable outside GitHub
+  Actions).
