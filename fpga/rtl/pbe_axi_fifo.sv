@@ -9,11 +9,11 @@
 module pbe_axi_fifo #(
     parameter int AW = 11  // DEPTH = 2**AW bytes in the memory
 ) (
-    input  logic        clk,
-    input  logic        rst,      // synchronous, also the flush
-    input  logic        push,
-    input  logic [7:0]  din,
-    input  logic        pop,
+    input  wire logic        clk,
+    input  wire logic        rst,      // synchronous, also the flush
+    input  wire logic        push,
+    input  wire logic [7:0]  din,
+    input  wire logic        pop,
     output logic [7:0]  q,
     output logic        empty,
     output logic        full,

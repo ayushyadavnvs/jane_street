@@ -44,10 +44,10 @@ proc bd_common {clk_in clk_in_mhz prim_source ext_resetn ps_master ps_aclk ps_ir
   connect_bd_net [get_bd_pins rst60/interconnect_aresetn] [get_bd_pins axi_sc/aresetn]
   connect_bd_intf_net $ps_master [get_bd_intf_pins axi_sc/S00_AXI]
 
-  # the AXI4-Lite port to pbe_axi_host
+  # the AXI4-Lite port to pbe_axi_host (its FREQ_HZ follows clk60, by ASSOCIATED_BUSIF below)
   set m [create_bd_intf_port -mode Master -vlnv xilinx.com:interface:aximm_rtl:1.0 M_AXI]
   set_property -dict [list CONFIG.PROTOCOL {AXI4LITE} CONFIG.ADDR_WIDTH {32} \
-    CONFIG.DATA_WIDTH {32} CONFIG.FREQ_HZ {60000000} CONFIG.HAS_BURST {0} \
+    CONFIG.DATA_WIDTH {32} CONFIG.HAS_BURST {0} \
     CONFIG.HAS_CACHE {0} CONFIG.HAS_LOCK {0} CONFIG.HAS_QOS {0} CONFIG.HAS_REGION {0}] $m
   connect_bd_intf_net [get_bd_intf_pins axi_sc/M00_AXI] $m
 
@@ -77,15 +77,17 @@ proc bd_kv260 {} {
     [get_bd_intf_pins ps/M_AXI_HPM0_LPD] [get_bd_pins ps/maxihpm0_lpd_aclk] [get_bd_pins ps/pl_ps_irq0]
   assign_bd_address -offset 0x80000000 -range 0x00001000 \
     -target_address_space [get_bd_addr_spaces ps/Data] [get_bd_addr_segs M_AXI/Reg] -force
-  # pl_clk0 is 99.999001 MHz; the wizard's own choice from it was 60.011954 MHz (+199 ppm, outside
-  # 10BASE-T's +-100 ppm). x12 / 20 gives 59.99940 MHz (-10 ppm; VCO 1199.99 MHz, inside the
-  # MMCM's 800-1600 MHz). If this Vivado's clk_wiz refuses the override, keep its choice and warn
-  # (make_bd prints the frequency it ends up with). BUG-198.
-  if {[catch {set_property -dict [list CONFIG.OVERRIDE_MMCM {true} CONFIG.MMCM_DIVCLK_DIVIDE {1} \
-        CONFIG.MMCM_CLKFBOUT_MULT_F {12.000} CONFIG.MMCM_CLKOUT0_DIVIDE_F {20.000}] \
-        [get_bd_cells clk60_gen]} msg]} {
-    puts "WARNING: could not set the MMCM to x12/20 ($msg); keeping clk_wiz's choice"
-  }
+}
+
+# pl_clk0 is 99.999001 MHz; the wizard's own choice from it was 60.011954 MHz (+199 ppm, outside
+# 10BASE-T's +-100 ppm). x12 / 20 gives 59.99940 MHz (-10 ppm; VCO 1199.99 MHz, inside the
+# MMCM's 800-1600 MHz). Called after the first validation: set before it, the override was gone
+# from the built design, probably because propagating pl_clk0's frequency into the wizard makes it
+# compute its dividers again (BUG-198, BUG-216). If this Vivado's clk_wiz refuses it, make_bd warns and keeps its choice.
+proc clk_kv260 {} {
+  set_property -dict [list CONFIG.OVERRIDE_MMCM {true} CONFIG.MMCM_DIVCLK_DIVIDE {1} \
+    CONFIG.MMCM_CLKFBOUT_MULT_F {12.000} CONFIG.MMCM_CLKOUT0_DIVIDE_F {20.000}] \
+    [get_bd_cells clk60_gen]
 }
 
 proc bd_zedboard {} {
@@ -111,14 +113,23 @@ proc make_bd {board} {
   bd_$board
   # The 60 MHz the MMCM makes is only approximately 60 MHz (it depends on the input and the
   # divider), and the block design requires the exact same FREQ_HZ on every pin of a clock net:
-  # a first validation propagates the MMCM's real output, which is then written onto the clk60
-  # and M_AXI ports, and the design is validated again (BUG-198).
+  # a first validation propagates the source's frequency, the board's divider override (if it has
+  # one) follows, a second one propagates the MMCM's real output, which is then written onto the
+  # clk60 port (M_AXI's follows it), and the design is validated again (BUG-198, BUG-216).
   if {[catch {validate_bd_design} msg]} {
-    puts "NOTE: first validation: propagating the MMCM's real output frequency ($msg)"
+    puts "NOTE: first validation: propagating the source clock's frequency ($msg)"
+  }
+  if {[info procs clk_$board] ne ""} {
+    if {[catch {clk_$board} msg]} {
+      puts "WARNING: could not set the MMCM's dividers ($msg); keeping clk_wiz's choice"
+    }
+    if {[catch {validate_bd_design} msg]} {
+      puts "NOTE: second validation: propagating the MMCM's real output frequency ($msg)"
+    }
   }
   set f [get_property CONFIG.FREQ_HZ [get_bd_pins clk60_gen/clk_out1]]
   set_property CONFIG.FREQ_HZ $f [get_bd_ports clk60]
-  set_property CONFIG.FREQ_HZ $f [get_bd_intf_ports M_AXI]
+  puts "MMCM: override [get_property CONFIG.OVERRIDE_MMCM [get_bd_cells clk60_gen]], x[get_property CONFIG.MMCM_CLKFBOUT_MULT_F [get_bd_cells clk60_gen]] / [get_property CONFIG.MMCM_DIVCLK_DIVIDE [get_bd_cells clk60_gen]] / [get_property CONFIG.MMCM_CLKOUT0_DIVIDE_F [get_bd_cells clk60_gen]]"
   set ppm [expr {($f - 60000000.0) / 60.0}]
   puts [format "PBE clock: %d Hz (%+.1f ppm from 60 MHz)" $f $ppm]
   if {abs($ppm) > 100.0} {

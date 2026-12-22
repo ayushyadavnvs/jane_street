@@ -14,34 +14,34 @@
 module pbe_fpga_core #(
     parameter int CLK_HZ = 60_000_000
 ) (
-    input  logic        clk,
-    input  logic        resetn,
+    input  wire logic        clk,
+    input  wire logic        resetn,
     // AXI4-Lite slave (pbe_axi_host)
-    input  logic [7:0]  s_axi_awaddr,
-    input  logic        s_axi_awvalid,
+    input  wire logic [7:0]  s_axi_awaddr,
+    input  wire logic        s_axi_awvalid,
     output logic        s_axi_awready,
-    input  logic [31:0] s_axi_wdata,
-    input  logic [3:0]  s_axi_wstrb,
-    input  logic        s_axi_wvalid,
+    input  wire logic [31:0] s_axi_wdata,
+    input  wire logic [3:0]  s_axi_wstrb,
+    input  wire logic        s_axi_wvalid,
     output logic        s_axi_wready,
     output logic [1:0]  s_axi_bresp,
     output logic        s_axi_bvalid,
-    input  logic        s_axi_bready,
-    input  logic [7:0]  s_axi_araddr,
-    input  logic        s_axi_arvalid,
+    input  wire logic        s_axi_bready,
+    input  wire logic [7:0]  s_axi_araddr,
+    input  wire logic        s_axi_arvalid,
     output logic        s_axi_arready,
     output logic [31:0] s_axi_rdata,
     output logic [1:0]  s_axi_rresp,
     output logic        s_axi_rvalid,
-    input  logic        s_axi_rready,
+    input  wire logic        s_axi_rready,
     output logic        irq,
     // the chip's pins
-    input  logic [1:0]  ui_spare,   // ui_in[7:6]
+    input  wire logic [1:0]  ui_spare,   // ui_in[7:6]
     output logic [7:0]  uo_out,
-    input  logic [7:0]  uio_in,
+    input  wire logic [7:0]  uio_in,
     output logic [7:0]  uio_out,
     output logic [7:0]  uio_oe,
-    input  logic [5:0]  ext_ui,     // an external host's {D3, D2, D1, MOSI/D0, CS_n, SCK}
+    input  wire logic [5:0]  ext_ui,     // an external host's {D3, D2, D1, MOSI/D0, CS_n, SCK}
     output logic [5:0]  host_ui,    // ui_in[5:0] as the chip sees them (for a debug Pmod)
     output logic        chip_rst_n
 );

@@ -78,34 +78,34 @@ module pbe_axi_host #(
     parameter int CLK_HZ = 60_000_000,
     parameter int FIFO_AW = 11  // 2048-byte FIFOs (one RAMB18 each)
 ) (
-    input  logic        clk,
-    input  logic        resetn,
+    input  wire logic        clk,
+    input  wire logic        resetn,
     // AXI4-Lite slave
-    input  logic [7:0]  s_axi_awaddr,
-    input  logic        s_axi_awvalid,
+    input  wire logic [7:0]  s_axi_awaddr,
+    input  wire logic        s_axi_awvalid,
     output logic        s_axi_awready,
-    input  logic [31:0] s_axi_wdata,
-    input  logic [3:0]  s_axi_wstrb,
-    input  logic        s_axi_wvalid,
+    input  wire logic [31:0] s_axi_wdata,
+    input  wire logic [3:0]  s_axi_wstrb,
+    input  wire logic        s_axi_wvalid,
     output logic        s_axi_wready,
     output logic [1:0]  s_axi_bresp,
     output logic        s_axi_bvalid,
-    input  logic        s_axi_bready,
-    input  logic [7:0]  s_axi_araddr,
-    input  logic        s_axi_arvalid,
+    input  wire logic        s_axi_bready,
+    input  wire logic [7:0]  s_axi_araddr,
+    input  wire logic        s_axi_arvalid,
     output logic        s_axi_arready,
     output logic [31:0] s_axi_rdata,
     output logic [1:0]  s_axi_rresp,
     output logic        s_axi_rvalid,
-    input  logic        s_axi_rready,
+    input  wire logic        s_axi_rready,
     output logic        irq,
     // the chip's host port
     output logic        chip_rst_n,  // CTRL.CHIP_RESET, to be ANDed with the system reset
     output logic        ext_host,    // CTRL.EXT_HOST
     output logic [5:0]  host_ui,     // ui_in[5:0]: {D3, D2, D1, MOSI/D0, CS_n, SCK}
-    input  logic [7:0]  uo_out,
-    input  logic [7:0]  uio_in,
-    input  logic [7:0]  uio_oe
+    input  wire logic [7:0]  uo_out,
+    input  wire logic [7:0]  uio_in,
+    input  wire logic [7:0]  uio_oe
 );
   localparam logic [31:0] ID = 32'h5042_4548;
   localparam logic [31:0] VERSION = 32'h0001_0000;

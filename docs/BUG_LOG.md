@@ -4754,3 +4754,32 @@ fails. Unknown mismatches remain FAIL. Stock external code and RTL are unchanged
   `pbe.dtbo` and `shell.json`; it stops if the overlay names another file (D142).
 - **Test:** `make -C fpga test-package`: before, `package_kv260.sh` stops at the name check; after,
   PASS. Loading on the KV260 is to be confirmed at bring-up.
+
+## BUG-215 — KV260 build: Vivado rejects `input logic` under `default_nettype none` (FPGA infrastructure)
+
+- **Where:** `fpga/rtl/pbe_axi_fifo.sv`, `pbe_axi_host.sv`, `pbe_fpga_core.sv`; found by the KV260
+  build of 22 December (Vivado 2022.2, the owner's PC), in synthesis.
+- **Cause:** an `input logic` port is a net of the default net type, which these files set to none.
+  Vivado then wants the net type written: `ERROR: [Synth 8-6735] net type must be explicitly
+  specified for 'clk' when default_nettype is none`. Icarus, Verilator and Yosys accept it. `src/`
+  does not use `default_nettype none`, so the chip's files are not affected.
+- **Before:** `input  logic        clk,`
+- **After:** `input  wire logic        clk,` on every input port of the three files.
+- **Test:** `make -C fpga lint` now also refuses `input logic` in the wrapper: before, it lists the
+  ports and fails; after, PASS. The Vivado build is to be confirmed by the rerun.
+
+## BUG-216 — KV260 build: the MMCM override of BUG-198 did not take effect (FPGA build script)
+
+- **Where:** `fpga/vivado/bd.tcl` (`bd_kv260`, `make_bd`); found in the same build's log.
+- **Cause:** the build printed `PBE clock: 60011954 Hz (+199.2 ppm from 60 MHz)`; the generated
+  wizard had `OVERRIDE_MMCM` false and x119.5 / 9 / 22.125. The override was set before the first
+  validation, which propagates `pl_clk0`'s 99.999001 MHz into the wizard; the likely cause is that
+  the wizard then computes its dividers again. Also, `make_bd` wrote `FREQ_HZ` on `M_AXI`, which is
+  read-only once the port is associated with `clk60` (CRITICAL WARNING BD 41-737).
+- **Before:** the override in `bd_kv260`, before `make_bd`'s first `validate_bd_design`;
+  `CONFIG.FREQ_HZ {60000000}` on `M_AXI` and a second write of it in `make_bd`.
+- **After:** `clk_kv260` sets the override after the first validation, a second validation
+  propagates the result, and only `clk60`'s `FREQ_HZ` is written. `make_bd` prints the wizard's
+  override flag and dividers.
+- **Test:** `fpga/build.sh kv260`: before, +199.2 ppm; after, to be confirmed by the rerun, which
+  must print about 59999400 Hz (-10 ppm).

@@ -19,6 +19,8 @@ lint:
 	$(VL) --top-module pbe_fpga_core $(CHIP) $(FPGA)
 	$(VL) -Wno-PINCONNECTEMPTY --top-module pbe_top_kv260 $(CHIP) $(FPGA) sim/lint_stub_kv260.v boards/kv260/pbe_top_kv260.sv
 	$(VL) -Wno-PINCONNECTEMPTY --top-module pbe_top_zedboard $(CHIP) $(FPGA) sim/lint_stub_zedboard.v boards/zedboard/pbe_top_zedboard.sv
+	# Vivado wants a net type on input ports under default_nettype none (BUG-215); Verilator does not
+	! grep -nE '^[[:space:]]*input[[:space:]]+logic' rtl/*.v rtl/*.sv boards/*/*.sv
 	@echo "lint: PASS"
 
 # fpga_sram_256x16.v against IHP's behavioural core: 200,000 random clocks, three seeds
