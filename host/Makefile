@@ -2,7 +2,7 @@
 #   make test        all of the below
 #   make test-unit   the zynq backend without a board
 #   make test-host   the library, its backends' shared driver and the examples against the RTL
-#                    (cocotb + Icarus: fpga/sim/pbe_sim_top.sv), about 3.5 minutes
+#                    (cocotb + Icarus: fpga/sim/pbe_sim_top.sv), about 5 minutes
 #   make test-upy    the modules the RP2350 runs, under MicroPython (Unix port) and CPython
 # Needs: iverilog, cocotb 2 (verify/golden-model/differential/requirements.txt), micropython.
 PYTHON ?= python3

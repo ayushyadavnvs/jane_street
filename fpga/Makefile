@@ -3,6 +3,7 @@
 #   make lint        Verilator -Wall: pbe_fpga_core, both board tops (with lint stubs; the
 #                    simulation top is a testbench and is checked by compiling it)
 #   make synth       Yosys synth_xilinx for Zynq-7000 (xc7) and UltraScale+ (xcup): resources
+#   make test-package   package_kv260.sh on a stand-in bitstream (needs dtc)
 #   make bitstream BOARD=kv260|zedboard   Vivado (not in this container): ./build.sh
 REPO    := ..
 CHIP    := $(addprefix $(REPO)/src/,pbe_fifo.sv pbe_host_spi.sv pbe_crc.sv pbe_line.sv pbe_bsync.sv pbe_engine.sv pbe_pmem_sram.sv tt_um_pbe.sv)
@@ -11,7 +12,7 @@ IHP_SRAM := $(REPO)/macros/RM_IHPSG13_1P_256x16_c2_bm_bist/RM_IHPSG13_1P_core_be
 VL      := verilator --lint-only -Wall -Wno-DECLFILENAME
 BUILD   := build
 
-.PHONY: test lint test-sram test-chip synth bitstream clean
+.PHONY: test lint test-sram test-chip test-package synth bitstream clean
 test: lint test-sram test-chip
 
 lint:
@@ -44,6 +45,20 @@ test-chip:
 	  grep -q '^PASS' $(BUILD)/$$tb.log || { tail -20 $(BUILD)/$$tb.log; exit 1; }; \
 	done
 	@echo "test-chip: PASS"
+
+# the KV260 firmware folder (D142): the names xmutil and the overlay need, and the overlay compiles
+PKG := $(BUILD)/test_package
+test-package:
+	rm -rf $(PKG) && mkdir -p $(PKG)
+	! ./package_kv260.sh $(PKG) 2>/dev/null     # no bitstream: refused
+	echo stand-in > $(PKG)/pbe_kv260.bin
+	./package_kv260.sh $(PKG) > $(PKG)/log.txt
+	tar -tzf $(PKG)/pbe_kv260_firmware.tar.gz | sort > $(PKG)/list.txt
+	printf 'pbe/\npbe/BUILD_INFO.txt\npbe/pbe.bit.bin\npbe/pbe.dtbo\npbe/shell.json\n' | cmp - $(PKG)/list.txt
+	cmp $(PKG)/pbe_kv260.bin $(PKG)/pbe/pbe.bit.bin
+	dtc -I dtb -O dts $(PKG)/pbe/pbe.dtbo 2>/dev/null | grep -q 'firmware-name = "pbe.bit.bin"'
+	python3 -m json.tool $(PKG)/pbe/shell.json > /dev/null
+	@echo "test-package: PASS"
 
 synth:
 	mkdir -p $(BUILD)

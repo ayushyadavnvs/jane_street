@@ -31,6 +31,7 @@ Design decisions D117-D129 (`docs/DESIGN_DECISIONS.md`) explain the choices.
 | `vivado/pbe_overlay_kv260.dtso`, `vivado/pbe_overlay_zedboard.dtso` | Device-tree overlays: the peripheral as a UIO device with its interrupt |
 | `sim/` | Simulation top for the host tests, AXI BFM, USB host bench, SRAM equivalence bench, lint stubs |
 | `synth/synth_xilinx.tcl` | Yosys sanity synthesis (D126) |
+| `package_kv260.sh` | The build as the firmware folder `xmutil` loads (D142) |
 | `Makefile` | `make test` (lint, SRAM model, chip benches on it), `make synth`, `make bitstream` |
 
 ## Status: what is checked and what is not
@@ -39,10 +40,11 @@ Checked here (no FPGA, no Vivado):
 - **Lint:** Verilator `-Wall` clean for `pbe_fpga_core` and both board tops.
 - **SRAM model:** equal to IHP's behavioural model over 3 × 200,000 random clocks; the chip's
   `tb_fetch`, `tb_page`, `tb_usb`, `tb_pbe`, `tb_quad` pass with it (`make test`).
-- **Peripheral and library:** 16 cocotb tests drive the RTL (`pbe_axi_host` + the chip) through
+- **Peripheral and library:** 17 cocotb tests drive the RTL (`pbe_axi_host` + the chip) through
   the same Python driver the boards use (`make -C ../host test`): registers, program load,
   UART loopback, quad mode, reload after reset, long transactions and slow SCK, flow control,
-  drain, USB enumeration by tb_usb's host, SPI flash, I2C EEPROM, two protocols at once, CAN
+  drain, USB enumeration by tb_usb's host, SPI flash, I2C EEPROM, the UART <-> I2C bridge with
+  the host idle, two protocols at once, CAN
   (two nodes, missing ACK to error-passive), 10BASE-T TX→RX with ARP and ping, the RP2350
   module's bit-banging.
 - **Synthesis estimate** (Yosys 0.33 `synth_xilinx`, `make synth`, the whole fabric design
@@ -104,6 +106,7 @@ LD0-LD7 = uo_out. Source: Digilent's `Zedboard-Master.xdc`.
 | SPI flash | E0 | SCK 0, MOSI 1, MISO 2, CS# 3 | `spi_flash.py` |
 | I2C | E1 | SDA 4, SCL 5 | `i2c.py` |
 | 1-Wire | E0 | DQ 2 | `onewire_ds18b20.py` |
+| UART <-> I2C bridge | E0, E1 | TXD 0, RXD 1; SDA 2, SCL 3 | `bridge.py` |
 | UART + I2C | E0, E1 | TX 0; SDA 4, SCL 5 | `two_protocols.py` |
 | USB low speed | E0 | D- 0, D+ 1 | `usb_device.py` |
 | CAN | E0 | TXD 0, RXD 1 | `can.py` |
@@ -132,6 +135,8 @@ Grounds always connected (board GND, devices, adapters, the logic analyser).
 - **SPI flash:** uio0 → CLK, uio1 → DI, uio2 ← DO, uio3 → /CS; /WP and /HOLD to 3.3 V; VCC 3.3 V.
 - **I2C:** uio4 = SDA, uio5 = SCL, 4.7 kΩ from each to 3.3 V; device VCC 3.3 V; 24C02 A0-A2 and
   WP to GND.
+- **UART <-> I2C bridge:** the adapter as in "UART to PC" (RX ← uio0, TX → uio1); uio2 = SDA,
+  uio3 = SCL (not the pins `i2c.py` uses), 4.7 kΩ from each to 3.3 V, the 24C02 as above.
 - **1-Wire:** uio2 = DQ, 4.7 kΩ from DQ to 3.3 V, DS18B20 VDD to 3.3 V (or GND for parasite
   power: `--parasite`).
 - **USB (KV260 hub):** cable D- (white) ← 27 Ω ← uio0; D+ (green) ← 27 Ω ← uio1; 1.5 kΩ from uio0
@@ -156,9 +161,13 @@ Grounds always connected (board GND, devices, adapters, the logic analyser).
 # on a PC with Vivado 2022.2+ (Kria and ZedBoard board files installed)
 fpga/build.sh kv260            # -> fpga/build/kv260/pbe_kv260.bit, .bin, .xsa, timing_summary.rpt
 fpga/build.sh zedboard
+fpga/package_kv260.sh          # -> fpga/build/kv260/pbe_kv260_firmware.tar.gz (needs dtc)
 
 # on the board (Ubuntu 22.04 for Kria / PetaLinux; copy the repository's host/ and pbe_v1/)
-sudo fpgautil -b pbe_kv260.bin                    # or: sudo xmutil loadapp pbe (with the overlay)
+# KV260: the clock and the UIO device come with the overlay (D142)
+sudo tar -C /lib/firmware/xilinx --no-same-owner -xzf pbe_kv260_firmware.tar.gz
+sudo xmutil unloadapp; sudo xmutil loadapp pbe
+# ZedBoard: sudo fpgautil -b pbe_zedboard.bin
 cd host/examples
 sudo PYTHONPATH=.. python3 uart.py --loopback     # /dev/mem at 0x8000_0000 (KV260)
 sudo PYTHONPATH=.. python3 uart.py --loopback --base 0x43c00000   # ZedBoard
@@ -179,7 +188,8 @@ with `xmutil`/`dfx-mgr` and sets the clock from the overlay's `clocking0` node
 
 Capture for each step: the command and its full output (a log file), a logic-analyser capture
 (`.sr` from PulseView, with the protocol decoder on) and a photo of the wiring; a short video
-for the USB, CAN and Ethernet steps. Put them in `docs/fpga_evidence/<date>/`.
+for the USB, CAN and Ethernet steps. Put them in `fpga/evidence/<date>-<board>-<protocol>/`
+with a short README (commands, commit and bitstream from `BUILD_INFO.txt`, result).
 
 0. **Bring-up.** Load the bitstream. `python3 -c "import pbe; c = pbe.connect('zynq');
    print(c.port.version, c.read(0x1f, 1))"` (ID check, a register read). Then the register
@@ -196,6 +206,9 @@ for the USB, CAN and Ethernet steps. Put them in `docs/fpga_evidence/<date>/`.
    `--write 0x10000`. Evidence: log, capture with the SPI decoder (mode 0).
 4. **I2C:** `i2c.py --scan`, `--eeprom`, `--bme280`; also `--fast`. Evidence: log, capture with
    the I2C decoder showing ACK/NACK and clock stretching if any.
+   Then the bridge: `bridge.py --serial /dev/ttyUSB0` with the adapter in the KV260's USB port, or
+   `bridge.py` there and `bridge.py --client --serial ...` on the PC: 1000 commands through the
+   engine-to-engine link, the host idle. Evidence: the PASS line, a capture of both buses.
 5. **1-Wire:** `onewire_ds18b20.py` (ROM family 28, temperatures; warm the sensor with a
    finger). Evidence: log, capture of a reset/presence and a read slot.
 6. **USB, enumerated by Linux on the KV260's own hub:** `sudo python3 usb_device.py`, plug the

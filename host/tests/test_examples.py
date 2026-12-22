@@ -2,12 +2,15 @@
 engine or a Python model as the device where no hardware exists (D121):
   - spi_flash: the controller against spi_periph.pbe on engine 1 answering as a W25Q (JEDEC ID)
   - i2c and two_protocols: against a 24C02 model, with a UART monitor on pin 0
+  - bridge: a UART terminal and the 24C02 model on the two sides of the UART <-> I2C bridge
   - can: two can_node.pbe engines on a wired-AND bus (frames both ways, both records)
   - ethernet: eth_tx's TD+ wired into eth_rx (frames of 64-600 bytes, the FCS checked by the
     engine), then ARP and ping answered by the example's responder through the same loop."""
 import struct
 
 import cocotb
+from cocotb.triggers import FallingEdge, Timer
+from cocotb.utils import get_sim_time
 
 from pbe import Image, protocols, regs as R
 from pbe.backends import sim
@@ -85,6 +88,84 @@ async def two_protocols(dut):
     assert "round 0: wrote 00010203 read 00010203 ok" in text, text
     assert "round 1: wrote 10111213 read 10111213 ok" in text, text
     dut._log.info("UART printed while I2C ran: %r", text)
+
+
+class SimSerial:
+    """bridge.py's serial port in simulation: sends 8N1 on pin 1 through its pull (nothing else
+    drives that pin, so the EEPROM model's ext_drive is left alone), receives with UartMonitor."""
+
+    def __init__(self, dut, baud):
+        self.dut, self.bit_ns = dut, 1e9 / baud
+        self.mon = UartMonitor(dut, 0, baud)
+        self.taken = 0
+
+    async def _send(self, data):
+        await Timer(1, "ns")                            # the last read may have ended in ReadOnly
+        for b in data:
+            for level in [0] + [(b >> i) & 1 for i in range(8)] + [1]:
+                self.dut.pull.value = 0xFF if level else 0xFD
+                await Timer(self.bit_ns, "ns", round_mode="round")
+
+    async def _recv(self, n, timeout):
+        t_end = get_sim_time("ns") + timeout * 1e9
+        while len(self.mon.bytes) - self.taken < n and get_sim_time("ns") < t_end:
+            await Timer(self.bit_ns / 4, "ns", round_mode="round")
+        out = bytes(self.mon.bytes[self.taken:self.taken + n])
+        self.taken += len(out)
+        return out
+
+    def write(self, data):
+        sim.resume(self._send)(data)
+
+    def read(self, n, timeout):
+        return sim.resume(self._recv)(n, timeout)
+
+
+@cocotb.test()
+async def uart_i2c_bridge(dut):
+    """bridge.py: set up over the host port, then commands from a UART terminal only. The host
+    port's CS_n must not move after the setup (the host is out of the data path)."""
+    import bridge
+    await start(dut)
+    model = I2cEeprom(dut, sda=2, scl=3, addr=0x50)
+    cs_falls = [0]
+
+    async def watch_cs():
+        while True:
+            await FallingEdge(dut.host_cs_n)
+            cs_falls[0] += 1
+
+    def setup():
+        bridge.setup(sim.open(dut), fast=True)
+
+    watch = cocotb.start_soon(watch_cs())
+    await sim.run_blocking(setup)
+    in_setup, cs_falls[0] = cs_falls[0], 0
+    # listen only now: the previous test's program may still have been sending before the reset
+    port = SimSerial(dut, 115200)
+
+    def body():
+        client = bridge.BridgeClient(port, timeout=0.02)   # a lost reply fails soon
+        found = [a for a in (0x48, 0x50, 0x51) if client.probe(a)]
+        unknown = client.command(b"\x99")
+        missing = client.read(0x51, 4)                  # the address is NACKed: status only
+        return found, unknown, missing, bridge.eeprom_test(client, 0x50, commands=24)
+
+    found, unknown, missing, (rounds, commands) = await sim.run_blocking(body)
+    watch.cancel()
+    model.stop()
+    port.mon.stop()
+    assert found == [0x50], found
+    assert unknown == bridge.UNKNOWN, unknown
+    assert missing == (bridge.ADDR_NACK, b""), missing
+    assert commands >= 24 and rounds >= 6, (rounds, commands)
+    for r in range(rounds):
+        assert bytes(model.mem[8 * r:8 * r + 8]) == bridge.pattern(r), r
+    assert port.mon.framing_errors == 0
+    assert port.taken == len(port.mon.bytes), "bytes nobody asked for"
+    assert in_setup > 0 and cs_falls[0] == 0, cs_falls
+    dut._log.info("bridge: %d rounds, %d commands, no host transaction after the setup's %d",
+                  rounds, commands, in_setup)
 
 
 @cocotb.test()

@@ -142,7 +142,7 @@ make test-blind                      # only the blind benchmark (DMX512 ... MDIO
 `make test` exits non-zero on any failure. Waveforms: each bench's `vvp` command in
 `pbe_v1/Makefile` takes `+vcd`.
 
-The host library's whole suite (`make -C host test`, about 3 minutes) runs 16 cocotb tests,
+The host library's whole suite (`make -C host test`, about 5 minutes) runs 17 cocotb tests,
 the zynq backend without a board, and the RP2350 module under MicroPython.
 
 ## 6. On the FPGA (needs Vivado and a board; not run yet)

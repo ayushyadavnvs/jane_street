@@ -4741,3 +4741,16 @@ fails. Unknown mismatches remain FAIL. Stock external code and RTL are unchanged
   ```
 - **Test:** `tb_eth` on the netlist of GDS run 43698688003 (Icarus 13): before, 4 errors;
   after, PASS (19 checks). RTL: PASS before and after (19 checks).
+
+## BUG-214 — KV260 overlay: the bitstream's name was not the `.bit.bin` AMD's guide asks for (FPGA script)
+
+- **Where:** `fpga/vivado/pbe_overlay_kv260.dtso`; found by reading AMD's Kria guide while planning
+  the bring-up, not on a board.
+- **Cause:** the overlay named `pbe_kv260.bin` and nothing built the folder `xmutil` loads. The guide
+  asks for a `.bit.bin` bitstream and a `.dtbo` with the same base name. Whether Ubuntu 22.04's
+  dfx-mgr really refuses a plain `.bin` is not known.
+- **Before:** `firmware-name = "pbe_kv260.bin";`
+- **After:** `firmware-name = "pbe.bit.bin";`, and `fpga/package_kv260.sh` makes `pbe.bit.bin`,
+  `pbe.dtbo` and `shell.json`; it stops if the overlay names another file (D142).
+- **Test:** `make -C fpga test-package`: before, `package_kv260.sh` stops at the name check; after,
+  PASS. Loading on the KV260 is to be confirmed at bring-up.

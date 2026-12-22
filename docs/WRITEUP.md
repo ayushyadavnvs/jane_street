@@ -493,7 +493,7 @@ FPGA prototype with **the RTL in `src/` unchanged** (D117).
   (EEPROM, BME280), DS18B20, CAN with a CANable, USB enumerated by Linux on the KV260's own hub,
   10BASE-T with ARP and ping, two protocols at once.
 - **What is checked without a board:** Verilator lint of the FPGA design; the chip's benches on
-  the FPGA memory model; 16 cocotb tests of the library and the examples against the RTL
+  the FPGA memory model; 17 cocotb tests of the library and the examples against the RTL
   (`make -C host test`); the RP2350 module under MicroPython; a Yosys `synth_xilinx` estimate of
   about 6,500 LUTs and 2,130 flip-flops on Zynq-7000 (about 12 % of a 7020).
 - **Vivado:** build scripts for both boards (`fpga/build.sh kv260|zedboard`). The first builds

@@ -67,6 +67,25 @@ def i2c_ctrl(chip, e, pin_base, fast=False, start_pc=0):
     _own(chip, e, 0x3 << pin_base)
 
 
+# ---- UART <-> I2C bridge (bridge_uart.pbe on engine 0, bridge_i2c.pbe on engine 1) ----
+def uart_i2c_bridge(chip, baud=115200, fast=False, start_pc=(0, 0)):
+    """TXD = pin 0, RXD = pin 1 (engine 0), SDA = pin 2, SCL = pin 3 (engine 1, open drain,
+    external pull-ups), joined by the engine-to-engine link both ways (D102, D103). UART tick =
+    1/16 bit; I2C as i2c_ctrl: SCL = tick / 7. Once both engines are started the host has
+    nothing left to do."""
+    if chip.clk_hz == 60000000:
+        div = 21 if fast else 85          # bridge_i2c.pbe's values
+    else:
+        div = int(-(-chip.clk_hz // ((400000 if fast else 100000) * 7))) - 1
+    chip.engine(0).configure(clkdiv=_div(chip.clk_hz, 16 * baud), pin_base=0, jmp_pin=1, shift=0,
+                             start_pc=start_pc[0])
+    chip.engine(1).configure(clkdiv=div, pin_base=2, jmp_pin=0, shift=3, start_pc=start_pc[1])
+    _own(chip, 0, 0x03)
+    _own(chip, 1, 0x0C)
+    chip.engine(0).link(True)             # E0's RX FIFO -> E1's TX FIFO
+    chip.engine(1).link(True)             # E1's RX FIFO -> E0's TX FIFO
+
+
 # ---- 1-Wire controller (onewire_ctrl.pbe) ----
 def onewire(chip, e, pin, start_pc=0):
     """onewire_ctrl.pbe: tick = 1 us, LSB first, DQ = pin base (external 4.7 kohm pull-up)."""

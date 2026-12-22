@@ -4296,3 +4296,23 @@ host protocol; the benches' own models are not used.
 **Alternatives.** Adding dumps to each bench (`PBE_SIGROK`, as `proto2_verify.py` does: more
 edits to benches that pass); the third-party cocotb bus models (none of these eight protocols
 is among them).
+
+## D142. KV260 firmware folder and the bridge on the FPGA
+
+**Decision.** `fpga/package_kv260.sh` turns a finished KV260 build into the folder `xmutil` loads
+from `/lib/firmware/xilinx/pbe`: `pbe.bit.bin`, `pbe.dtbo` and `shell.json` (XRT_FLAT, one slot),
+with `BUILD_INFO.txt` (commit, worst slacks, checksums) for the evidence, and a tar of it.
+`build.sh` records the commit it builds. The overlay's `firmware-name` is `pbe.bit.bin`: AMD's
+Kria guide asks for a `.bit.bin` and a `.dtbo` with the same base name, and the overlay named
+`pbe_kv260.bin`. `make -C fpga test-package` checks the names and that the overlay compiles, on a
+stand-in bitstream; loading it on a board is not checked yet.
+
+`host/examples/bridge.py` runs the UART <-> I2C bridge (D103), the only program pair that uses the
+engine-to-engine link, which had no FPGA step. Setup and test are separate: after the setup the
+script talks only to a serial port, so the test can run on the KV260 or on a PC. Its cocotb test
+(`test_examples.uart_i2c_bridge`) runs 24 commands and requires no CS_n edge after the setup
+(`host_cs_n`, a new output of `pbe_sim_top`).
+
+**Alternatives.** Building the folder by hand on the board (a wrong name shows only there); pyserial
+(a dependency; `termios` is enough); reading replies through the host port (it would put the host
+back in the data path).

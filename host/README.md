@@ -53,6 +53,7 @@ if chip.lost_state():                           # reset, or the design was desel
 | `can.py` | CAN 2.0A | SN65HVD230 + a CANable: send, monitor, error counters |
 | `usb_device.py` | USB low speed | enumerated by Linux on the KV260's hub (D121) |
 | `ethernet.py` | 10BASE-T | TX to Wireshark, RX, an ARP/ping responder |
+| `bridge.py` | UART <-> I2C bridge | set up, then a 24C02 tested from a serial port with the host idle |
 | `two_protocols.py` | I2C + UART | EEPROM rounds printed on a PC terminal |
 | `pin_finder.py` | UART | which Pmod pin is which uio (KV260 bring-up) |
 
@@ -63,7 +64,7 @@ Wiring and the bring-up order: `fpga/README.md`.
 ```sh
 make test          # all below
 make test-unit     # the zynq backend without a board (a file as /dev/mem, a fake sysfs)
-make test-host     # 16 cocotb tests against the RTL, about 3.5 minutes
+make test-host     # 17 cocotb tests against the RTL, about 5 minutes
 make test-upy      # the RP2350's modules under MicroPython (Unix port) and CPython
 ```
 
@@ -74,7 +75,7 @@ make test-upy      # the RP2350's modules under MicroPython (Unix port) and CPyt
 |---|---|
 | `test_basic` | registers and readback, program load (words checked in the memories), UART loopback, quad mode, reload after a reset, long transactions and 1 MHz SCK, XFER while busy, IRQ, flow control, drain |
 | `test_usb` | `usb_device.py` enumerated by tb_usb's host model (all of tb_usb's steps) |
-| `test_examples` | `spi_flash.py` against engine 1 as a flash; `i2c.py` and `two_protocols.py` against a 24C02 model with a UART monitor; `can.py` two nodes and no-ACK to error-passive; `ethernet.py` TX→RX loop with ARP and ping |
+| `test_examples` | `spi_flash.py` against engine 1 as a flash; `i2c.py` and `two_protocols.py` against a 24C02 model with a UART monitor; `bridge.py` from a UART terminal, CS_n checked idle; `can.py` two nodes and no-ACK to error-passive; `ethernet.py` TX→RX loop with ARP and ping |
 | `test_rp2350` | `micropython/pbe_tt.py`'s bit-banging port driving the RTL pin by pin |
 | `upy_smoke.py` | the shared modules and `pbe_tt` under MicroPython |
 

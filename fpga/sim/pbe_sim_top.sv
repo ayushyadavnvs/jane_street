@@ -28,6 +28,7 @@ module pbe_sim_top (
     output int          usb_stage,
     output logic [7:0]  bus,        // the pins' levels
     output logic [7:0]  uo_out,
+    output logic        host_cs_n,  // the host port's CS_n, as the chip sees it
     output logic        clk,
     output logic        resetn
 );
@@ -56,6 +57,7 @@ module pbe_sim_top (
   logic [7:0] uio_out, uio_oe;
   logic [5:0] host_ui;
   logic       chip_rst_n;
+  assign host_cs_n = host_ui[1];
 
   pbe_fpga_core u_core (
       .clk, .resetn,

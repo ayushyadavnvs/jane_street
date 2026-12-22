@@ -2,13 +2,13 @@
 // 100 MHz, and bind pbe_axi_host (0x8000_0000, M_AXI_HPM0_LPD) to generic-uio with its
 // interrupt (pl_ps_irq0[0] = GIC SPI 89, level high). A hand-written equivalent of what
 // `createdts` (PetaLinux / xsct) generates from fpga/build/kv260/pbe_kv260.xsa; if they differ,
-// use the generated one. Compile: dtc -@ -I dts -O dtb -o pbe_kv260.dtbo pbe_overlay_kv260.dtso
-// For xmutil/dfx-mgr: /lib/firmware/xilinx/pbe/{pbe_kv260.bin, pbe_kv260.dtbo, shell.json}.
+// use the generated one. fpga/package_kv260.sh compiles it and makes the folder xmutil loads:
+// /lib/firmware/xilinx/pbe/{pbe.bit.bin, pbe.dtbo, shell.json} (D142).
 /dts-v1/;
 /plugin/;
 
 &fpga_full {
-	firmware-name = "pbe_kv260.bin";
+	firmware-name = "pbe.bit.bin";
 	resets = <&zynqmp_reset 116>;
 };
 
