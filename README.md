@@ -88,16 +88,16 @@ The design is checked by several independent layers; details in [`verify/README.
 | Gate level | 14 testbenches on the routed netlist from the Tiny Tapeout flow (`gl_regression`), and the cocotb test in `gl_test` |
 | Golden model + random differential testing | A Python model written from the specification, compared every clock with the RTL on random programs and host traffic (the Ethernet round: 1,000 seeds, about 21 million clocks) |
 | Independent decoders and bus models | sigrok's stock decoders (UART, SPI, I2C, 1-Wire, Modbus, WS2812, USB, CAN, JTAG, SWD, PS/2) and third-party cocotb bus models agree with the testbenches |
-| Formal (SymbiYosys) | Full proofs for the FIFO and the host SPI port; bounded checks for the line coder, the engine, CAN mode and the Manchester receiver; the Manchester timer's range by enumeration of every reachable state (D135) |
+| Formal (SymbiYosys) | Full proofs for the FIFO, the host SPI port and the engine-to-engine link's structure; bounded checks for the line coder, the engine and CAN mode; the Manchester transmit-to-receive round trip at 4, 5, 6, 8 and 20 clocks a bit, both polarities (D146); the Manchester timer's range by enumeration of every reachable state (D135) |
 | Mutation testing | Deliberately injected RTL bugs, all caught by the test suite: 24 in the core, 14 more in the Ethernet hardware |
 | Reference vectors | CRC configurations up to 32 bits from the reveng catalogue; USB, Modbus, HDLC and Ethernet frames from independent references |
-| Functional coverage and stress | 130/130 functional coverage bins under Verilator 5.051 (line 98.5 %, branch 94.5 %), and 219/219 for the Ethernet round; clock error, edge jitter, glitches, a slow host and both engines at once |
+| Functional coverage and stress | Verilator 5.051 over every bench of `make test` (D145): 219/219 functional bins, line 321/322, branch 617/620, expression 1102/1112, toggle 96.8 %; the points that cannot be hit, and why, in `verify/coverage/GAPS.md`; clock error, edge jitter, glitches, a slow host and both engines at once |
 | Two simulators | `make test-verilator`: unit benches under Icarus and Verilator must give identical logs, in CI (D80) |
 | Lint and CI | Verilator `-Wall` lint, the unit benches under Verilator and Icarus with identical logs (a race check, D80), and `make test` on every push |
 
 Every design decision is recorded with its alternatives in
-[`docs/DESIGN_DECISIONS.md`](docs/DESIGN_DECISIONS.md) (140), and every bug with the code
-before and after and the test that caught it in [`docs/BUG_LOG.md`](docs/BUG_LOG.md) (210).
+[`docs/DESIGN_DECISIONS.md`](docs/DESIGN_DECISIONS.md) (144), and every bug with the code
+before and after and the test that caught it in [`docs/BUG_LOG.md`](docs/BUG_LOG.md) (215).
 A one-clock difference between Icarus and Verilator in one CAN unit test turned out to be a
 testbench race (BUG-102); fixing it also exposed a real reset bug in the line coders (BUG-104).
 
