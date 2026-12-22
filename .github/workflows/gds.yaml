@@ -15,12 +15,13 @@ jobs:
           submodules: recursive
 
       - name: Build GDS
-        uses: TinyTapeout/tt-gds-action@ttihp27a
+        uses: TinyTapeout/tt-gds-action@e7a50f8f46f9f8df4b2c9935bfeb1cbc6b6ae4f6  # ttihp27a as of the last passing run (BUG-230)
         with:
           pdk: ihp-sg13cmos5l # or ihp-sg13g2
-          # Pinned to the tt-support-tools commit of the last passing run (43698688003, LibreLane
-          # 3.1.0.dev4). Its `main` moved to LibreLane 3.1.0rc1 on 10 December, with which the
-          # SRAM power-stripe step shorts VPWR to SRAM 1's Metal4 and the PDN check fails (BUG-230).
+          # The action (above) and the tools are pinned to the last passing run (43698688003):
+          # action e7a50f8 installs LibreLane 3.1.0.dev4 and precheck uses IHP PDK 89d42ee. The tag
+          # ttihp27a moved to LibreLane 3.1.0rc1 and PDK e73adb4, with which the SRAM power-stripe
+          # step shorts VPWR to SRAM 1's Metal4 and the PDN check fails (BUG-230).
           tools-ref: 9d13ff3e3e6202090740110438c6a10c1d62ca0f
 
   precheck:
@@ -28,7 +29,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Run Tiny Tapeout Precheck
-        uses: TinyTapeout/tt-gds-action/precheck@ttihp27a
+        uses: TinyTapeout/tt-gds-action/precheck@e7a50f8f46f9f8df4b2c9935bfeb1cbc6b6ae4f6  # (BUG-230)
         with:
           tools-ref: 9d13ff3e3e6202090740110438c6a10c1d62ca0f   # the same tools as the gds job (BUG-230)
 
@@ -42,7 +43,7 @@ jobs:
           submodules: recursive
 
       - name: GL test
-        uses: TinyTapeout/tt-gds-action/gl_test@ttihp27a
+        uses: TinyTapeout/tt-gds-action/gl_test@e7a50f8f46f9f8df4b2c9935bfeb1cbc6b6ae4f6  # (BUG-230)
 
   # No `viewer` job: the pages workflow (D105) runs after each gds run and publishes the 3D
   # layout viewer at viewer/ as part of the project website.

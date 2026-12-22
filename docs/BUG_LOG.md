@@ -4758,9 +4758,17 @@ fails. Unknown mismatches remain FAIL. Stock external code and RTL are unchanged
   The design files had not changed; the tools under them had.
 - **Before:** `uses: TinyTapeout/tt-gds-action@ttihp27a` with only `pdk:`, and the precheck job
   with no inputs: both took tt-support-tools `main`.
-- **After:** both the `gds` and the `precheck` jobs pass `tools-ref:
-  9d13ff3e3e6202090740110438c6a10c1d62ca0f`, the commit of the last passing run, so the flow is
-  reproducible and runs the tools the layout was closed with.
+- **More moved than the tools repository:** the action's tag `ttihp27a` itself moved from
+  e7a50f8 (29 October) to 715292c and later, and the action, not tt-support-tools, chooses the
+  LibreLane version for `ihp-sg13cmos5l` (e7a50f8: `3.1.0.dev4`; 715292c: `3.1.0rc1`) and the
+  precheck's IHP PDK (89d42ee6d2fd9b50b86a1aada6fee6673c3e6008 then,
+  e73adb4045731ddec21634146d536380057f6a26 now). The failing run also reported a fast-corner hold
+  slack of -0.018 ns at `u_pmem.u_sram0/A_ADDR[5]` and one Metal4 routing short to VGND.
+- **After:** the `gds`, `precheck` and `gl_test` jobs use `TinyTapeout/tt-gds-action` (and its
+  `precheck` and `gl_test` sub-actions) at e7a50f8f46f9f8df4b2c9935bfeb1cbc6b6ae4f6, and `gds` and
+  `precheck` pass `tools-ref: 9d13ff3e3e6202090740110438c6a10c1d62ca0f`: the action, LibreLane,
+  the PDK and the tools of the last passing run, so the flow is reproducible. (A first version of
+  this fix pinned only `tools-ref`; its run, 51084058715, still got LibreLane 3.1.0rc1.)
 - **Test:** the `gds` workflow on this change: before, run 51053346192 failed at
   `OpenROAD.IRDropReport` (PSM-0069); after: the owner's rerun (not runnable outside GitHub
   Actions).
