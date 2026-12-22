@@ -50,4 +50,27 @@ class CoverageArtifacts(unittest.TestCase):
         with patch.dict(os.environ,{},clear=True):
             self.assertEqual(module.output_path('coverage.json'),PBE/'build/differential/coverage.json')
 
+class CoverageScope(unittest.TestCase):
+    # D145: every SV bench of make test is in the campaign, by name
+    def test_every_bench_is_in_the_campaign(self):
+        import run
+        tops={run.top_of(b) for b in run.ALL_BENCHES}
+        missing=[p.stem for p in sorted((PBE/'test').glob('tb_*.sv')) if p.stem not in tops]
+        self.assertEqual(missing,[])
+        for name in ('tb_timeout_boundary','tb_parity_boundary','tb_manchester_idle_wait'):
+            self.assertIn(name,run.ALL_BENCHES)
+    def test_default_campaign_leaves_out_only_the_ethernet_benches(self):
+        import run
+        self.assertEqual(set(run.ALL_BENCHES)-set(run.default_benches(False)),set(run.ETHERNET_BENCHES))
+        self.assertEqual(run.default_benches(True),run.ALL_BENCHES)
+    # BUG-220: Verilator's per-specialization module copies are one source
+    def test_module_copies_are_one_logical_point(self):
+        from summarize import logical_key
+        a={'f':'/x/src/pbe_engine.sv','l':'266','n':'46','o':'cond_then','page':'v_branch/pbe_engine__Pz1','t':'branch','h':'tb_a.dut.g_eng[*].u_eng'}
+        b=dict(a,page='v_branch/pbe_engine',h='tb_b.dut')
+        c=dict(a,page='v_branch/pbe_fifo__A4')
+        self.assertEqual(logical_key('pbe_engine.sv','branch',a),logical_key('pbe_engine.sv','branch',b))
+        self.assertNotEqual(logical_key('pbe_engine.sv','branch',a),logical_key('pbe_engine.sv','branch',dict(a,n='47',o='cond_else')))
+        self.assertNotEqual(logical_key('pbe_engine.sv','branch',a),logical_key('pbe_engine.sv','branch',c))
+
 if __name__=='__main__':unittest.main(verbosity=2)

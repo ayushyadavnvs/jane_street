@@ -4741,3 +4741,99 @@ fails. Unknown mismatches remain FAIL. Stock external code and RTL are unchanged
   ```
 - **Test:** `tb_eth` on the netlist of GDS run 43698688003 (Icarus 13): before, 4 errors;
   after, PASS (19 checks). RTL: PASS before and after (19 checks).
+
+## BUG-217 — tb_gpio counted the 74HC595 model's initial value as an output change without RCLK (test)
+
+- **Where:** `pbe_v1/test/tb_gpio.sv`, the monitor that counts changes of the 595 outputs while
+  RCLK is low; found when `make coverage` ran the bench under Verilator 5.051 for the first time
+  (D145): `FAIL: the 595 outputs changed 1 times without RCLK` (Icarus: PASS).
+- **Cause:** `hc595.q` is declared `output logic [7:0] q = 0`. Verilator schedules that
+  initializer as a change at time 0, which wakes `always @(out_pins)` while RCLK (`bus[3]`) is
+  still 0. Icarus applies the initializer before any process waits, so the monitor never saw it.
+  A probe printed `GLITCH at 0 out=000000`, the only event counted. Neither the RTL nor the
+  chip's pins are involved: `out_pins` are the outputs of the bench's own 74HC595 model.
+- **Before:**
+  ```
+  always @(out_pins) if (!bus[3]) out_glitch++;
+  ```
+- **After:** a change at time 0 is the model's initial value, not an output change:
+  ```
+  always @(out_pins) if (!bus[3] && $time != 0) out_glitch++;
+  ```
+- **Test:** `tb_gpio` under Verilator 5.051 (`verify/coverage/run.py --only tb_gpio`, and a plain
+  `verilator --binary --timing` build): before, `the 595 outputs changed 1 times without RCLK`;
+  after, PASS. Icarus (`make test`): PASS before and after.
+
+## BUG-218 — tb_la used $abs, which IEEE 1800 does not define (test, tool)
+
+- **Where:** `pbe_v1/test/tb_la.sv`, the check that every captured edge lies on the sample
+  grid; found when `make coverage` built the bench under Verilator 5.051 (D145):
+  `Unsupported or unknown PLI call: '$abs'` (twice). Icarus accepts `$abs` as an extension.
+- **Before:**
+  ```
+  if ($abs(k - $rtoi(k + 0.5)) * s_ns > 1.0) begin
+  ```
+- **After:** a function of the bench computes the same distance:
+  ```
+  function automatic real grid_dist(input real k);
+    real d;
+    d = k - $rtoi(k + 0.5);
+    return d < 0.0 ? -d : d;
+  endfunction
+  ...
+  if (grid_dist(k) * s_ns > 1.0) begin
+  ```
+- **Test:** `verify/coverage/run.py --only tb_la tb_la_quad`: before, both builds stop with the
+  error above; after, both build and pass. `make test` (`tb_la` and `tb_la +QUAD` under Icarus):
+  PASS before and after.
+
+## BUG-219 — Verilator 5.051 stops with an internal error on qspi_flash_model.sv under --coverage (tool)
+
+- **Where:** `verify/coverage/run.py`, the build of `tb_qspi` with `--coverage`; found when
+  `make coverage` ran the bench for the first time (D145):
+  `Internal Error: qspi_flash_model.sv:121:25: ../V3FsmDetect.cpp:1055: Empty reset branch
+  unexpectedly survived to FSM detection`. `--coverage` includes FSM coverage in 5.051; the
+  error is in its FSM detection on the model's `always @(negedge sck) if (!cs_n) begin ...`. A
+  lint-only run reproduces it with `--coverage` and not with
+  `--coverage-line --coverage-toggle --coverage-expr --coverage-user`.
+- **Before:** the scratch copies of the bench-side models (`qspi_flash_model.sv`,
+  `can_ref_node.sv`, ...) were built with coverage instrumentation, although `summarize.py`
+  counts `src/` only.
+- **After:** `run.py` wraps each scratch model copy in `/* verilator coverage_off */` ...
+  `/* verilator coverage_on */`. The RTL is instrumented exactly as before (same options); the
+  tracked model files are unchanged.
+- **Test:** `verify/coverage/run.py --only tb_qspi`: before, the build stops with the internal
+  error; after, it builds and passes.
+
+## BUG-220 — summarize.py counted one source point once per Verilator module copy (tool)
+
+- **Where:** `verify/coverage/summarize.py`, the key that merges identical source points (D60:
+  "coalesce identical original RTL source points across hierarchies/benches; a source point is
+  covered if any instance hits it"); found reviewing the missed points of the D145 campaign:
+  `pbe_engine.sv:266`'s `cond_then` arm was listed three times as missed; it exists in five module
+  copies and two of them hit it.
+- **Cause:** Verilator makes one copy of a module per distinct specialization (parameters, port
+  constants) and names its points' `page` after the copy: `v_branch/pbe_engine`,
+  `pbe_engine__Pz1`, `__Pz2`, `__Pz3`, `__Pz6`, `pbe_fifo__A4`. The key excluded the hierarchy
+  (`h`) and file (`f`) but kept `page`, so each copy was a separate point, and a point counted as
+  missed unless every copy hit it: the engine benches (`pbe_engine`), the chip benches
+  (`__Pz1`), `tb_debug`/`tb_gpio` (`__Pz2`), `tb_can` (`__Pz3`), `tb_pbe` (`__Pz6`).
+- **Before:**
+  ```
+  key=(file.name,kind,tuple(sorted((k,v) for k,v in m.items() if k not in ('h','f'))))
+  ```
+- **After:** the copy suffix is dropped from `page` (`summarize.logical_key`, used by `gaps.py`
+  too):
+  ```
+  CLONE=re.compile(r'__[A-Za-z]+\d+$')
+  def logical_key(filename,kind,m):
+   meta={k:(CLONE.sub('',v) if k=='page' else v) for k,v in m.items() if k not in ('h','f')}
+   return (filename,kind,tuple(sorted(meta.items())))
+  ```
+- **Effect** (D145's campaign before the closure benches, 40 bench runs, same data): line 577/650 -> 321/322, branch
+  991/1156 -> 596/620, expression 2055/2420 -> 1059/1112, toggle 10119/14158 -> 7065/7846.
+  The functional bins are counted by name and did not change (219/219).
+- **Test:** `test_harness.py` `test_module_copies_are_one_logical_point` (in `make
+  test-coverage-tools`, part of `make test`): two points that differ only in the copy suffix have
+  one key, a different branch arm or module does not. Before: fails (no such key function; the old
+  key differs); after: passes.

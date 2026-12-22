@@ -29,6 +29,14 @@ module tb_la;
 
   `include "tb_host.svh"
 
+  // distance of a sample position from the nearest whole sample (IEEE 1800 has no $abs; it is
+  // an Icarus extension that Verilator rejects, BUG-218)
+  function automatic real grid_dist(input real k);
+    real d;
+    d = k - $rtoi(k + 0.5);
+    return d < 0.0 ? -d : d;
+  endfunction
+
   int pass = 0;
   task automatic result(input string name, input bit ok);
     check(ok, name);
@@ -259,14 +267,14 @@ module tb_la;
     // every edge on the grid: A at t0 + k S, B at t0 + k S + 1 tick (+- 1 ns)
     foreach (ea[i]) begin
       k = (ea[i] - t0) / s_ns;
-      if ($abs(k - $rtoi(k + 0.5)) * s_ns > 1.0) begin
+      if (grid_dist(k) * s_ns > 1.0) begin
         bad++;
         if (bad < 4) $display("    A edge %0d at sample %0.2f: off the grid", i, k);
       end
     end
     foreach (eb[i]) begin
       k = (eb[i] - t0 - tick) / s_ns;
-      if ($abs(k - $rtoi(k + 0.5)) * s_ns > 1.0) begin
+      if (grid_dist(k) * s_ns > 1.0) begin
         bad++;
         if (bad < 4) $display("    B edge %0d at sample %0.2f: off the grid", i, k);
       end

@@ -4296,3 +4296,188 @@ host protocol; the benches' own models are not used.
 **Alternatives.** Adding dumps to each bench (`PBE_SIGROK`, as `proto2_verify.py` does: more
 edits to benches that pass); the third-party cocotb bus models (none of these eight protocols
 is among them).
+
+## D145. The coverage campaign runs every bench of `make test`, and its gaps are reviewed point by point
+
+**Decision.** `verify/coverage/run.py` runs, besides the 18 benches it had, the 22 other SV bench
+runs of `make test` (`LATER_BENCHES`: link, bridge, bridge_random with `make test`'s plusargs,
+reset_reload, the D84-D88 protocols, `tb_la` and `tb_la +QUAD`, the blind benchmark, SPI modes,
+rates, and `verify/ethernet/`'s three boundary benches) and the two closure benches of this review
+(`tb_gaps_units`, `tb_gaps_top`). The default campaign leaves out only the four Ethernet benches,
+by name (they need `--ethernet`'s instrumentation, D100). A bench may run with plusargs
+(`VARIANTS`). The missed RTL points are reviewed one by one: the closure benches hit most of them,
+and `verify/coverage/GAPS.md` gives the reason for each that cannot be hit.
+
+**What it took** (the reverted closeout attempt stopped on the first three):
+- `tb_gpio` failed under Verilator: its monitor counted the 74HC595 model's initial value at time 0
+  (BUG-217).
+- `tb_la` used `$abs`, an Icarus extension (BUG-218).
+- `tb_qspi`: Verilator 5.051's FSM coverage stops with an internal error on the flash model; the
+  scratch copies of the bench-side models are built with coverage off (they were never counted)
+  (BUG-219).
+- `summarize.py` counted a source point once per Verilator module copy, so a point counted as
+  missed unless every copy hit it (BUG-220). All numbers below use the corrected count.
+- `summarize.py --exclude ... --tag ...` merges a subset of one campaign's data files: the "before"
+  columns are the old input sets on the same run. `gaps.py` lists the missed points;
+  `unreachable.py` proves two of them unreachable (ABC PDR); `test_harness.py` checks that every
+  `pbe_v1/test/tb_*.sv` is in the campaign (10 harness tests in `make test`).
+
+**Results** (`run.py --ethernet`, Verilator 5.051, the RTL of 32942e4):
+
+| Inputs | Line | Branch | Expression | Toggle | Bins |
+|---|---|---|---|---|---|
+| main's `make coverage` set | 310/322 | 563/620 | 1034/1112 | 6066/7846 | 140/140 |
+| main's `make coverage-ethernet` set | 320/322 | 593/620 | 1050/1112 | 6954/7846 | 219/219 |
+| + the 22 benches | 321/322 | 596/620 | 1059/1112 | 7065/7846 | 219/219 |
+| + the two closure benches | 321/322 | 617/620 | 1102/1112 | 7593/7846 | 219/219 |
+
+The closure benches stay inside what the chip can do: unit-level stimulus keeps the engine's side
+of each interface (one of OUT/IN/LINECTL per clock, OUT only when ready, configuration changed only
+while a coder is cleared); chip-level stimulus goes through the host port and the pins. They check
+what they exercise (CAN error confinement invariants every clock, register read-back, pin
+activity, decoded payloads, counter values).
+
+**Alternatives.** Running the 22 benches in a second campaign (the before/after columns would
+then come from different runs); counting a point per module copy (it measures Verilator's
+specialization, not the source); forcing internal signals to reach a point (not a behaviour of the
+chip).
+
+## D146. The Manchester round-trip checks on ABC's bmc3, at five bit periods
+
+**Decision.** `ethernet.sby`'s Manchester round-trip tasks (D98's harness,
+`ethernet_line_formal.sv` KIND 0) run on `abc bmc3` instead of `smtbmc yices`; the harness takes
+the bit period as a parameter N, and the round trip is checked at N = 4, 5, 6, 8 and 20 clocks a
+bit, polarity 0 and 1 (ten tasks; `manchester_p0`/`_p1` are N = 6 as before). The other tasks keep
+yices (`~mcbmc`), `manchester_cover` included.
+
+**What is checked.** Two `pbe_line` instances, the transmitter's TD pins wired to the receiver's
+inputs (`a_in` = `a_early` = the line, `b_in` its complement, the idle level while the transmitter
+does not drive), both in Manchester byte mode, LSB first (`cfg` 0x23, bit 7 the polarity),
+`period_m1` = N - 1, the receiver hunting SYNC 0xD5. The transmitter is given 0x55, 0x55, 0xD5 and
+one payload byte that is free and constant (`anyconst`: all 256 values in one check), then the
+end. Every clock it asserts:
+- no error from either instance;
+- while driving, for the 32 bits: A equals the IEEE 802.3 Manchester half of the current bit
+  (first half the complement of the bit, polarity applied; the first half is (N-1)/2+1 clocks,
+  where the RTL's `tmid` ends it) and B = !A; after them, 3 bit times of TP_IDL (A high, B low);
+- the transmitter drives for exactly 35N clocks;
+- the receiver delivers exactly one byte, equal to the payload, and then a frame end;
+- by clock 83N/2 (249 at N = 6, the old harness's deadline) the byte and the frame end have come
+  and the transmitter has finished.
+
+**Depth.** 83N/2 + 11 steps (177, 218, 260, 343, 841): past the deadline assertion, so every
+assertion is checked at every clock up to and including it. The harness has no `assume` and no
+free input except the payload; every RTL register is reset at clock 0 (the only registers without
+reset are the observer's `$past` copies, which no assertion reads before clock 1). Each check is
+therefore exhaustive for its N and polarity: all 256 frames, every clock of the frame.
+
+**Measured** (`make formal FORMAL_BLOCK=ethernet FORMAL_JOBS=2`, OSS CAD Suite 2026-07-27, the
+21 tasks in 5 min 52 s, all matched):
+
+| N (clocks a bit) | 4 | 5 | 6 | 8 | 20 |
+|---|---|---|---|---|---|
+| Depth | 177 | 218 | 260 | 343 | 841 |
+| Polarity 0 | 18 s | 25 s | 24 s | 37 s | 113 s |
+| Polarity 1 | 9 s | 19 s | 23 s | 18 s | 98 s |
+
+**The engine finds faults.** Three single faults in a scratch copy of the RTL, N = 6: the
+received byte inverted (`rx_data <= bytes ? ~m_rsh ...`), B equal to A in the second half
+(`b_out <= mhalf`), D101's threshold at 16N instead of 8N + m_b: bmc3 reports a failed assertion
+at steps 207, 20 and 210.
+
+**Why five periods stand for the general case.** N = 4 is the shortest meaningful period (D90); N = 5
+is odd (halves of 3 and 2 clocks); 6 is the Ethernet setting at 60 MHz; 8 and 20 are longer. The
+receiver's arithmetic grows with N; its range over every reachable state is established by
+enumeration for CLKDIV 3-6, and the model used for it is checked against the RTL clock by clock up
+to CLKDIV 65535 (D135). Jitter,
+clock offset and noise are simulation (D99, D101): this check's channel is ideal (same clock, no
+delay, no jitter).
+
+**Alternatives.** Decomposing the payload into 256 constant tasks (each a deterministic trace:
+equivalent, more tasks); exhaustive simulation of the same harness for the 256 payloads (the same
+statement, without a solver); other SMT solvers under smtbmc (not needed once bmc3 finishes in
+seconds).
+
+## D147. The signoff STA's max-slew and max-capacitance warnings: which nets, and why they leave the frozen layout as it is
+
+**Data.** GDS run 43698688003 (its `src/` is identical to 32942e4's), GDS_logs artifact:
+`56-openroad-stapostpnr/<corner>/checks.rpt` and `max.rpt`/`min.rpt` (post-route, extracted
+parasitics), `final/pnl` (netlist), `final/spef/nom` (net capacitances), and the mid-flow
+steps 32-44. Counts (TT reports them as warnings; setup, hold, precheck, LVS and DRC pass):
+
+| Corner | Max slew | of which SRAM input pins | Max cap (all SRAM `A_DOUT`) | Max fanout |
+|---|---|---|---|---|
+| slow 1.08 V 125 C | 49 | 38 | 11 | 166 |
+| typical 1.20 V 25 C | 10 | 10 | 11 | 166 |
+| fast 1.32 V -40 C | 5 | 5 | 11 | 166 |
+
+**The limits are the edges of the SRAM macro's characterization.** The macro's liberty sets
+`max_transition` on its inputs to the last index of its timing tables (0.5952 ns slow, 0.476 typ,
+0.38 fast) and `max_capacitance` on `A_DOUT` to the last load index (0.064 pF). The standard
+cells' limit in the report is 2.5074 ns. Above a table's last index STA extrapolates.
+
+**The nets** (slow corner; total capacitance from the SPEF):
+
+| Pins | Nets | Driver | Fanout | Net cap | Worst slew (limit) |
+|---|---|---|---|---|---|
+| `A_ADDR` (u_sram0 bits 0, 1, 3, 4, 6; u_sram1 bit 5) | `u_pmem.addr0/1[n]` | `a21oi_1` or `mux2_1` (the last gate of `pc_next`, D82) | 1, or 1 + an antenna diode | 56-91 fF | 1.52 ns (0.595) |
+| `A_WEN` (both), `A_REN` (u_sram0) | `pm_wr_e[0]`, `net390`, `_00304_` | `buf_1`, `or2_1` | 2-9 | 77-91 fF | 0.87 ns |
+| `A_BM[7]` (u_sram1) | `net2275` | `dlygate4sd3_1` (a hold buffer) | 3 | 90 fF | 0.83 ns |
+| `A_DIN`, 14 bits of each macro (28 pins) | 7 nets | `dlygate4sd3_1` hold buffers, each driving one write-data bit to `A_DIN[k]` and `A_DIN[k+8]` of both macros | 4 | 56-67 fF | 0.70 ns |
+| 5 pins | `_16021_`: a CLKDIV equality compare (its cone starts at the `clkdiv` register) | `nor4_1` | 4 | 92 fF | 2.70 ns (2.507) |
+| 6 pins | `g_eng[0].u_txf.full`: engine 0's TX FIFO full flag | `nor3_1` | 5 | 119 fF | 2.56 ns (2.507) |
+| `A_DOUT` (11 pins: u_sram0 bits 0, 1, 2, 4, 6; u_sram1 bits 1, 3-7) | `g_eng[e].u_eng.instr[n]` | the macro | 1 (`mux2_1` in engine 1, a `buf_4` wire buffer in engine 0) | 60-82 fF | load 64.1-84.8 fF (64) |
+
+Typical and fast corners: only SRAM input pins (address bits, both `A_WEN`, `A_REN`, `A_BM[7]`;
+fast: four address bits and one `A_WEN`). The load violations are the same 11 pins in every corner
+(the load does not depend on the corner).
+
+**How they arose.** Design repair ran once, after global placement (step 33, estimated
+parasitics): it found 24 slew, 16 capacitance and 1,322 fanout violations and inserted 1,645
+buffers in 1,358 nets. The 2,311 hold buffers
+came later (step 38); the `dlygate4sd3_1` cells driving `A_DIN`/`A_BM` are among them, and no
+repair step ran after them (`RUN_POST_GRT_DESIGN_REPAIR` is false in this flow). The mid-flow STA
+after global routing (step 44, typical corner only) reported 4 slew and 0 capacitance violations
+(four `A_ADDR` pins); the signoff STA with extracted parasitics reports the counts above.
+
+**On timing-critical paths?** No. The STA computes every path with these slews and loads (beyond
+the tables: extrapolated), and all of them meet setup and hold in every corner. Paths ending at the
+SRAM inputs: worst setup slack +3.38 ns slow (`A_ADDR[3]`), +8.18 ns typical, +11.09 ns fast,
+against a design WNS of +1.19 ns (an `rst_n` recovery path) and +1.53 ns reg-to-reg; no SRAM input
+is among the 2,000 worst hold endpoints of any corner (the 2,000th has +5.30 / +4.41 / +3.87 ns).
+Paths through `_16021_`: worst +5.64 ns (slow); none of the 2,000 worst setup paths goes through
+`u_txf.full`. Paths launched at `A_DOUT` meet setup with at least the clock group's WNS
+(+1.53 ns slow; the report lists one path per endpoint, so these paths are bounded by it, not
+listed). The largest excess is 0.92 ns of slew on `A_ADDR[4]` (slow), against 3.38 ns or more of
+setup slack at those pins, and 21 fF of load on `A_DOUT[4]` of u_sram1.
+
+**Function and reliability.** Functionally the slews are timing inputs, and the timing closes with
+the margins above in all three corners; `gl_test` and `gl_regression` pass. The SRAM pins sample
+their inputs at `A_CLK`; their setup and hold were checked with these slews. What is outside the
+data: the macro's input and output timing above its characterized slew and load is extrapolated,
+not characterized, and slow edges draw longer crossover current in the receiving gates. The excess
+is small next to the slack, and the two standard-cell nets exceed their limit by 2-8 %, at the slow
+corner only.
+
+**Flow settings that would act on them (not applied; `src/config.json` and the flow are frozen,
+the owner decides):**
+- `RUN_POST_GRT_DESIGN_REPAIR: true` runs repair_design again after global routing, with
+  global-routing parasitics and the existing margins (`GRT_DESIGN_REPAIR_MAX_SLEW_PCT` and
+  `_CAP_PCT` = 10 %), after the hold buffers exist. Expected effect: upsized drivers or buffers on
+  the address, control and write-data nets of the SRAMs and on the two standard-cell nets, and
+  buffers at the `A_DOUT` pins if global routing estimates their load above 90 % of 64 fF. It
+  works from global-routing estimates, which in this run were lower than the extracted values
+  (4 violations at step 44 against 10 at signoff, typical corner), so it reduces the counts
+  without guaranteeing zero.
+- Larger repair margins (`DESIGN_REPAIR_MAX_SLEW_PCT`/`_CAP_PCT`, 20 % now, and the GRT ones) make
+  the repair aim further below the limits; this acts on nets that exist at repair time, not on
+  the hold buffers.
+- Either changes placement and routing: the layout needs a new GDS run and full signoff (timing at
+  all corners, hold, DRC, LVS, `gl_test`, `gl_regression`).
+
+The 166 max-fanout warnings are 158 clock-tree buffers (CTS leaves with up to 18 sinks against the
+library's default limit of 8) and 8 repair buffers (`fanoutNNN`); none is a slew or load
+violation.
+
+**Alternatives.** Changing the flow now (rejected by the freeze); constraining the SRAM inputs with
+`set_max_transition` in the SDC (the same repair would be needed to meet it).
