@@ -4342,3 +4342,31 @@ future-work section (the owner asked that the frozen repository describe what ex
 
 **Why.** The FAQ weighs the write-up's readability heavily, and a hardware engineer new to the
 project should know after one page what the chip does and why to believe it.
+
+## D148. Website: the protocols as package tiles with a readout, the waveforms as an oscilloscope
+
+**Decision.** Two sections of the website (D105, D131, D142) change form; their content is still
+generated from the repository by `site/build.py`.
+- **Protocols:** each protocol is a compact tile drawn like an IC package (pin stubs, a pin-1 dot
+  in its group's colour): number, name, program size and a small trace in the protocol's signal
+  style (`SIGNAL` in `site/build.py`: asynchronous frames, a clock and a data line, pulse widths,
+  Manchester, a differential NRZI pair, or several lines), its bits seeded from the name. With a
+  fine pointer the tiles magnify with nearness to the cursor (up to 1.17x) and the nearest tile's
+  trace runs. The full row from `README.md` (what is tested, the hardware group and its meaning)
+  moves to a readout panel that follows the cursor or a tap, so the grid stays compact; on
+  narrow screens the readout is a bottom sheet. Filters dim the other groups instead of hiding
+  them. A protocol with a capture (`PROTO_WAVE`) gets an "On the scope" button.
+- **On the wire:** the seven testbench captures (D142) are channels of one oscilloscope: a screen
+  that draws the selected capture behind a sweeping beam, cycles through the channels while on
+  screen until the reader picks one or hovers the screen, and links each to its full-size SVG.
+  The figures are light SVGs (also used in the write-up); on the dark screen they are shown
+  through a CSS `invert` + `hue-rotate(180deg)` filter, which keeps each trace's hue.
+- **Alternatives.** A static gallery (D142's first form) and the earlier cards carrying all the
+  text: readable but long, and every card looked the same. Regenerating dark versions of the
+  figures: a second copy of each to keep in step; the filter needs none.
+- The tile class is `ptile`, not `chip`: the block diagram's SVG already uses `.chip` for the
+  die outline, and the first version's `.chip` rules and selectors reached it (the script's tile
+  list started with the diagram's rectangle, so a click selected the neighbouring protocol).
+- Motion respects `prefers-reduced-motion` (no magnification, sweep, trace scrolling or auto-cycle);
+  checked with Playwright at 1280 px and on an iPhone 13 profile: no console errors, no page
+  overflow, the readout and the scope link work by mouse and by touch.
