@@ -888,3 +888,19 @@ On `main` 1d2c64e; the RTL in `src/` is unchanged. One program bug was found and
 `tb_reset_reload`, `tb_quad`, `tb_spimodes` (after BUG-210), `tb_mdio`, `tb_i2s`, `tb_hdlc`
 (after BUG-211), `tb_bridge`, `tb_can` and `tb_eth` (after BUG-213) PASS. `make test-gl` runs
 these and the five earlier benches; estimated 4.0 h in CI (28.4 s per simulated ms, run 43702535246).
+
+# Final round (branch `verify/final`, D145-D147)
+
+On `main` 32942e4; the RTL in `src/` is unchanged. The findings are in the benches and the
+coverage tools (BUG-217-220).
+
+| Item | Command | Result |
+|---|---|---|
+| Coverage, every bench | `make coverage-ethernet` (D145; Verilator 5.051) | the 34 SV benches of `make test` (`tb_la` also with +QUAD), `verify/ethernet/`'s three boundary benches, `tb_coverage_gaps`, `tb_spec_boundaries`, the two closure benches, the differential, both line sweeps, Ethernet directed, wide CRC and wire vectors: 48 data files, all PASS; 219/219 bins |
+| | before -> after (same RTL, one campaign) | line 320/322 -> 321/322, branch 593/620 -> 617/620, expression 1050/1112 -> 1102/1112, toggle 6954/7846 -> 7593/7846 (main's `make coverage` set: 310, 563, 1034, 6066) |
+| | `make coverage` (the default target, without the four Ethernet benches) | exit 0: 38 bench runs PASS, differential and line sweep PASS; 140/140 bins; line 319/322, branch 608/620, expression 1098/1112, toggle 7492/7846 |
+| | `verify/coverage/GAPS.md` | each point the campaign misses that cannot be hit, with the reason; two proven unreachable by ABC PDR (`unreachable.py`: PASS, PASS) |
+| | `make test-coverage-tools` | 10 harness tests PASS (every `tb_*.sv` in the campaign; module copies counted once, BUG-220) |
+| Manchester round trip | `make formal FORMAL_BLOCK=ethernet` (D146) | 21/21 tasks matched in 5 min 52 s: 4 induction, 13 bounded, 4 covers; the round trip at 4, 5, 6, 8 and 20 clocks a bit, polarity 0 and 1, all 256 payloads, to depths 177-841 (ABC bmc3, 9-113 s each) |
+| | three injected RTL faults (scratch copy) | each gives a counterexample (steps 207, 20, 210) |
+| Slew and capacitance warnings | GDS_logs of run 43698688003 (D147) | 49 / 10 / 5 max-slew (slow / typical / fast) and 11 max-capacitance pins: SRAM macro pins beyond the macro's characterized slew and load, and two standard-cell nets at the slow corner; none on a critical path (SRAM input pins: setup slack at least +3.38 ns slow) |

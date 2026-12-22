@@ -37,6 +37,7 @@ verification record).
 | Hold slack (slow / typical / fast) | +0.60 / +0.29 / +0.11 ns |
 | Utilization | 36.9 % (standard cells 389,114 µm², 2 SRAM macros 56,254 µm²) |
 | Checks | Precheck, LVS, antenna and routing DRC clean; `gl_test` and `gl_regression` passed |
+| Max-slew / max-cap warnings | 49 / 10 / 5 slew and 11 load pins: SRAM macro pins beyond the macro's characterized slew and load, two standard-cell nets at the slow corner; none on a critical path (D147) |
 
 `src/` has not changed since that run (commit d5e4461).
 
@@ -48,11 +49,13 @@ verification record).
   engine-to-engine link (D136).
 - Formal (SymbiYosys): full proofs for the FIFO, the host port and the link's structure and reset
   rules; bounded checks for the line coder, the engine, CAN mode and the Ethernet receiver; the
-  Manchester timer's range by enumeration of every reachable state (D135).
-- Coverage: 130/130 functional bins on the core and 219/219 on the Ethernet round; mutation:
-  38 of 38 injected faults caught; reference vectors; sigrok's decoders on every protocol that has
-  one (UART, SPI, I2C, 1-Wire, Modbus, WS2812, USB, CAN, JTAG, SWD, PS/2 and the blind
-  benchmark's protocols, D141).
+  Manchester timer's range by enumeration of every reachable state (D135); the Manchester TX -> RX
+  round trip at 4, 5, 6, 8 and 20 clocks a bit, both polarities, every payload byte (D146).
+- Coverage over every bench of `make test` and two closure benches (D145): 219/219 functional
+  bins; line 321/322, branch 617/620, expression 1102/1112, toggle 7593/7846 points; the points
+  that cannot be hit and why: `verify/coverage/GAPS.md`. Mutation: 38 of 38 injected faults
+  caught; reference vectors; sigrok's decoders on every protocol that has one (UART, SPI, I2C,
+  1-Wire, Modbus, WS2812, USB, CAN, JTAG, SWD, PS/2 and the blind benchmark's protocols, D141).
 - Gate level: 14 testbenches pass on that run's routed netlist (`make test-gl`, D139), including
   reset/reload (D140).
 

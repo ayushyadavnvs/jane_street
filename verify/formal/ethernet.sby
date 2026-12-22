@@ -4,8 +4,16 @@ host_cover host cover
 host_single host_single
 crc32 crc
 crc16 crc narrow
-manchester_p0 mc p0
-manchester_p1 mc p1
+manchester_p0 mc p0 mcbmc
+manchester_p1 mc p1 mcbmc
+manchester_n4_p0 mc p0 mcbmc n4
+manchester_n4_p1 mc p1 mcbmc n4
+manchester_n5_p0 mc p0 mcbmc n5
+manchester_n5_p1 mc p1 mcbmc n5
+manchester_n8_p0 mc p0 mcbmc n8
+manchester_n8_p1 mc p1 mcbmc n8
+manchester_n20_p0 mc p0 mcbmc n20
+manchester_n20_p1 mc p1 mcbmc n20
 manchester_cover mc p0 cover
 manchester_timer timer
 stuff_tags tags
@@ -25,7 +33,12 @@ crc: depth 8
 timer: mode bmc
 timer: depth 24
 mc: mode bmc
+# D146: N clocks a bit; the frame is received by clock 83N/2 (249 at N=6), depth = that + 11
 mc: depth 260
+n4: depth 177
+n5: depth 218
+n8: depth 343
+n20: depth 841
 tags: mode bmc
 tags: depth 80
 flags: mode bmc
@@ -36,7 +49,10 @@ manchester_cover: depth 260
 timeout 1200
 
 [engines]
-smtbmc yices
+# D146: the Manchester round trips (two pbe_line instances with D101's 24-bit timer, up to 841
+# steps) run on ABC's bmc3, which checks every step in seconds to minutes; the rest on yices
+~mcbmc: smtbmc yices
+mcbmc: abc bmc3
 
 [script]
 host: read -formal -sv ethernet_host.sv
@@ -48,6 +64,10 @@ narrow: chparam -set NARROW 1 ethernet_crc
 crc: prep -top ethernet_crc
 mc: read -formal -sv ethernet_line.sv ethernet_line_formal.sv
 p1: chparam -set POLARITY 1 ethernet_line_formal
+n4: chparam -set N 4 ethernet_line_formal
+n5: chparam -set N 5 ethernet_line_formal
+n8: chparam -set N 8 ethernet_line_formal
+n20: chparam -set N 20 ethernet_line_formal
 mc: prep -top ethernet_line_formal
 tags: read -formal -D ETH_TAGS -sv ethernet_line.sv ethernet_line_formal.sv
 tags: chparam -set KIND 1 ethernet_line_formal

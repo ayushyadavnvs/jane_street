@@ -44,9 +44,10 @@ module tb_gpio;
 
   `include "tb_host.svh"
 
-  // the outputs may change only when RCLK rises
+  // the outputs may change only when RCLK rises (after time 0: the 595 model's initial value,
+  // which Verilator schedules as a change at time 0, is not a change of an output, BUG-217)
   int out_glitch = 0;
-  always @(out_pins) if (!bus[3]) out_glitch++;
+  always @(out_pins) if (!bus[3] && $time != 0) out_glitch++;
   // SCK: the shortest period, high and low
   realtime t_r = 0, t_f = 0;
   real sck_per = 1e9, sck_hi = 1e9, sck_lo = 1e9;
