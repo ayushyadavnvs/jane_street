@@ -4562,7 +4562,7 @@ generated from the repository by `site/build.py`.
 
 - **Changed (owner, 23 December).** The first version was judged cluttered. Now: no readout
   panel (the tiles fill the width, 7 columns at 1280 px; a tile with a capture shows "▶ capture"
-  and opens it on click); the magnification near the cursor stays as first built (up to 1.17x, the owner's choice). The viewer has no CRT
+  and opens it on click); the magnification near the cursor stays as first built (up to 1.17x, the owner's choice). The tiles are large (5 a row at 1280 px, about 220 px wide, 16 px names, 30 px traces; 2 a row on phones) and come with four touches: they switch on in sequence and their traces draw in when the grid first comes into view; the pins of the tile near the cursor light up in its group colour; a soft spotlight follows the cursor behind the grid; a filter's tiles pulse once. All off under `prefers-reduced-motion`. The viewer has no CRT
   effects (scanlines, vignette, blinking dot, sweeping beam), no auto-cycling and no colour
   inversion: the capture is shown as drawn, on white, under a tab bar, with a short fade between
   captures and no repeated caption (the figure carries its own title and notes).
