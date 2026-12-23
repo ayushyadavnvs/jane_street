@@ -142,82 +142,50 @@ td:first-child { font-family: var(--mono); white-space: nowrap; }
 .filters button { font: 500 13px var(--mono); color: var(--muted); background: var(--panel); border: 1px solid var(--rule); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
 .filters button[aria-pressed="true"] { color: var(--fg); border-color: var(--fg); }
 .filters button i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
-/* protocol chips: IC-package tiles that magnify near the cursor, with a readout panel */
-.pwrap { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 22px; align-items: start; }
-@media (max-width: 960px) { .pwrap { grid-template-columns: 1fr; } }
-.chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 16px 12px; padding: 10px 4px; }
-.ptile { --c: var(--ctrl); --s: 1; position: relative; display: grid; grid-template-rows: auto auto 1fr auto; gap: 4px;
-  text-align: left; font: inherit; color: var(--fg); cursor: pointer; min-height: 104px; padding: 10px 10px 8px;
+/* protocol tiles: IC-package tiles on the full width, a modest magnification near the cursor */
+.chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 12px; padding: 8px 2px; }
+.ptile { --c: var(--ctrl); --s: 1; position: relative; display: grid; grid-template-rows: auto auto 1fr auto; gap: 5px;
+  text-align: left; font: inherit; color: var(--fg); min-height: 108px; padding: 11px 11px 9px; cursor: default;
   background: linear-gradient(160deg, #18212a, #0d1318); border: 1px solid #26323b; border-radius: 6px;
-  transform: scale(var(--s)); transform-origin: center; transition: transform .14s ease-out, opacity .25s, box-shadow .2s, border-color .2s;
-  box-shadow: 0 2px 0 rgba(0,0,0,.35); }
+  transform: scale(var(--s)); transition: transform .14s ease-out, opacity .25s, box-shadow .2s, border-color .2s; }
 .ptile.ga { --c: var(--data); } .ptile.gb { --c: var(--ctrl); } .ptile.gc { --c: var(--new); } .ptile.gd { --c: var(--pin); }
-/* the package's pins, top and bottom */
-.ptile::before, .ptile::after { content: ""; position: absolute; left: 12px; right: 12px; height: 5px; pointer-events: none;
-  background: repeating-linear-gradient(90deg, #8f7a55 0 5px, transparent 5px 12px); opacity: .55; }
-.ptile::before { top: -6px; } .ptile::after { bottom: -6px; }
+.ptile::before, .ptile::after { content: ""; position: absolute; left: 14px; right: 14px; height: 4px; pointer-events: none;
+  background: repeating-linear-gradient(90deg, #8f7a55 0 5px, transparent 5px 12px); opacity: .45; }
+.ptile::before { top: -5px; } .ptile::after { bottom: -5px; }
 .ptile .cn { display: flex; align-items: center; gap: 6px; font: 500 10.5px var(--mono); color: var(--muted); }
-.ptile .cn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--c); }   /* pin-1 dot */
+.ptile .cn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--c); }
 .ptile .cn i { font-style: normal; color: var(--gold); border: 1px solid rgba(230,180,80,.45); border-radius: 3px; padding: 0 4px; font-size: 9.5px; }
-.ptile .cname { font: 600 13.5px/1.2 var(--sans); }
-.ptile .trace { width: 100%; height: 21px; display: block; overflow: hidden; align-self: end; }
-.ptile .trace path { fill: none; stroke: var(--c); stroke-width: 1.4; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: .75; }
-.ptile .cw { font: 500 11px var(--mono); color: var(--gold); }
+.ptile .cname { font: 600 13.5px/1.25 var(--sans); }
+.ptile .trace { width: 100%; height: 20px; display: block; overflow: hidden; align-self: end; }
+.ptile .trace path { fill: none; stroke: var(--c); stroke-width: 1.4; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: .7; }
+.ptile .cw { display: flex; justify-content: space-between; align-items: center; font: 500 11px var(--mono); color: var(--gold); }
 .ptile .cw small { color: var(--muted); font-size: 10px; }
-.ptile:hover, .ptile.near, .ptile.sel { border-color: var(--c); box-shadow: 0 10px 26px rgba(0,0,0,.5), 0 0 0 1px var(--c), 0 0 22px color-mix(in srgb, var(--c) 30%, transparent); z-index: 2; }
-.ptile.sel .trace path, .ptile.near .trace path, .ptile:hover .trace path { opacity: 1; }
-.ptile.sel .tr, .ptile.near .tr, .ptile:hover .tr { animation: trace-run 2.4s linear infinite; }
+.ptile.haswave { cursor: pointer; }
+.ptile .scopeln { font: 600 10px var(--mono); color: var(--muted); letter-spacing: .04em; }
+.ptile.haswave:hover .scopeln { color: var(--gold); }
+.ptile:hover, .ptile.near { border-color: var(--c); box-shadow: 0 8px 22px rgba(0,0,0,.45), 0 0 0 1px var(--c); z-index: 2; }
+.ptile:hover .trace path, .ptile.near .trace path { opacity: 1; }
+.ptile.near .tr, .ptile:hover .tr { animation: trace-run 2.4s linear infinite; }
 @keyframes trace-run { to { transform: translateX(-120px); } }
-.ptile.off { opacity: .16; transform: scale(.94); filter: grayscale(1); }
+.ptile.off { opacity: .16; filter: grayscale(1); }
 .ptile:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .ptile { transition: none; } .ptile .tr { animation: none !important; } }
-.readout { position: sticky; top: 76px; background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 18px; display: grid; gap: 10px; min-height: 240px; }
-.readout .rhead { display: flex; justify-content: space-between; align-items: center; font: 500 11px var(--mono); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
-.readout h3 { font-size: 20px; margin: 0; }
-.readout .rsize { font: 500 13px var(--mono); color: var(--gold); margin: 0; }
-.readout .rgroup { font-size: 13.5px; margin: 0; color: var(--muted); }
-.readout .rgroup b { font-weight: 600; }
-.readout .rtest { font-size: 14px; margin: 0; color: var(--fg); line-height: 1.55; }
-.readout .ghost { color: var(--muted); font-size: 14px; margin: 0; }
-.readout .tolive { justify-self: start; font: 600 13px var(--sans); color: #1a1205; background: var(--gold); border: 0; border-radius: 999px; padding: 7px 14px; cursor: pointer; }
-.readout .tolive::before { content: "▶  "; font-size: 10px; }
-.readout .rclose { display: none; }
-@media (max-width: 960px) {
-  .readout { position: fixed; left: 10px; right: 10px; bottom: 10px; top: auto; z-index: 20; min-height: 0; max-height: 58vh; overflow: auto;
-    box-shadow: 0 -10px 40px rgba(0,0,0,.6); border-color: var(--gold); transform: translateY(calc(100% + 24px)); transition: transform .28s ease; }
-  .readout.open { transform: none; }
-  .readout .rclose { display: block; position: absolute; top: 10px; right: 12px; font: 600 18px var(--sans); color: var(--muted); background: none; border: 0; cursor: pointer; }
-  .readout .rhead { padding-right: 28px; }
-}
-.ga-t { color: var(--data); } .gb-t { color: var(--ctrl); } .gc-t { color: var(--new); } .gd-t { color: var(--pin); }
 
-/* the oscilloscope: the testbench captures behind a sweeping beam */
-.scope { background: linear-gradient(180deg, #1b2229, #12171c); border: 1px solid #2c3842; border-radius: 16px; padding: 16px; box-shadow: 0 30px 70px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05); }
-.scope-top { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.scope-brand { font: 600 12px var(--mono); letter-spacing: .14em; color: var(--muted); text-transform: uppercase; }
-.scope-brand b { color: var(--gold); font-weight: 600; }
-.scope-brand .live { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #e05555; margin-right: 8px; box-shadow: 0 0 8px #e05555; animation: blink 1.6s infinite; vertical-align: 1px; }
-@keyframes blink { 50% { opacity: .25; } }
-.keys { display: flex; flex-wrap: wrap; gap: 6px; }
-.key { font: 600 12px var(--mono); color: #c9d4da; background: linear-gradient(180deg, #2a343d, #1d252c); border: 1px solid #3a4853; border-bottom-width: 3px; border-radius: 6px; padding: 6px 11px; cursor: pointer; }
-.key[aria-pressed="true"] { color: #0b0f12; background: linear-gradient(180deg, #ffd27a, #e0a43c); border-color: #b07d22; }
-.screen { position: relative; border-radius: 10px; overflow: hidden; background: #05080a; border: 1px solid #000; box-shadow: inset 0 0 40px rgba(0,0,0,.9); }
+/* the waveform viewer: the testbench captures, one at a time, as drawn */
+.scope { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; }
+.scope-top { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--rule); }
+.scope-brand { font: 600 11.5px var(--mono); letter-spacing: .12em; color: var(--muted); text-transform: uppercase; }
+.scope-brand a { letter-spacing: .04em; text-transform: none; font-weight: 500; }
+.keys { display: flex; flex-wrap: wrap; gap: 2px; background: #0b1014; border: 1px solid var(--rule); border-radius: 8px; padding: 3px; }
+.key { font: 600 12.5px var(--sans); color: var(--muted); background: transparent; border: 0; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+.key:hover { color: var(--fg); }
+.key[aria-pressed="true"] { color: #0b0f12; background: var(--gold); }
+.screen { background: #ffffff; padding: 6px; }
 .screen .view { overflow-x: auto; }
-.screen img { display: block; width: 100%; min-width: 760px; height: auto; filter: invert(1) hue-rotate(180deg) brightness(1.05) contrast(1.05) saturate(1.3);
-  clip-path: inset(0 0 0 0); }
-.screen.sweeping img { animation: sweep 2.6s cubic-bezier(.4,.1,.3,1) both; }
-@keyframes sweep { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-.screen .beam { position: absolute; top: 0; bottom: 0; width: 3px; left: 0; opacity: 0; pointer-events: none;
-  background: linear-gradient(180deg, transparent, rgba(120,255,190,.95), transparent); box-shadow: 0 0 18px 6px rgba(80,255,170,.35); }
-.screen.sweeping .beam { animation: beam 2.6s cubic-bezier(.4,.1,.3,1) both; }
-@keyframes beam { 0% { left: 0; opacity: 1; } 95% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
-.screen::after { content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,.45)); }
-.scope-read { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: baseline; margin-top: 12px; font-size: 14px; color: var(--muted); }
-.scope-read b { color: var(--fg); font-weight: 600; }
-.scope-read a { font: 500 12px var(--mono); white-space: nowrap; }
-.scope-hint { font: 500 11px var(--mono); color: var(--muted); margin-top: 8px; }
-@media (prefers-reduced-motion: reduce) { .screen.sweeping img, .screen.sweeping .beam, .scope-brand .live { animation: none; } }
+.screen img { display: block; width: 100%; min-width: 760px; height: auto; transition: opacity .25s ease; }
+.screen img.fading { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .screen img { transition: none; } }
+
 .note { margin-top: 16px; color: var(--muted); font-size: 14px; max-width: 80ch; }
 
 /* verification */
@@ -345,20 +313,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: 
     <button aria-pressed="false" data-f="c"><i class="dot-c"></i>New, general hardware · {{N_C}}</button>
     <button aria-pressed="false" data-f="d"><i class="dot-d"></i>Protocol hardware · {{N_D}}</button>
   </div>
-  <div class="pwrap">
-    <div class="chips" id="chips">
+  <div class="chips" id="chips">
 {{PROTOS}}
-    </div>
-    <aside class="readout" id="readout" aria-live="polite">
-      <button class="rclose" id="rclose" type="button" aria-label="Close">×</button>
-      <div class="rhead"><span>Readout</span><span id="rnum">—</span></div>
-      <h3 id="rname">Point at a protocol</h3>
-      <p class="ghost" id="rghost">Each tile is one protocol: its program size, how it uses the hardware, and a sketch of its signal. Move the cursor across the grid, or tap a tile.</p>
-      <p class="rsize" id="rsize" hidden></p>
-      <p class="rgroup" id="rgroup" hidden></p>
-      <p class="rtest" id="rtest" hidden></p>
-      <button class="tolive" id="rlive" type="button" hidden>On the scope</button>
-    </aside>
   </div>
   <script type="application/json" id="pdata">{{PDATA}}</script>
   <p class="note"><b style="color:var(--data)">Program only</b>: written after the hardware it runs on existed, no RTL change; “blind” marks the benchmark. <b style="color:var(--ctrl)">General hardware</b>: the first programs, which shaped the shared hardware. <b style="color:var(--new)">New, general hardware</b>: needed new blocks, built to be general and shared by other protocols. <b style="color:var(--pin)">Protocol hardware</b>: CAN's bit-synchronous block, the one protocol-specific unit.</p>
@@ -366,15 +322,14 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: 
 
 <section id="wire"><div class="wrap">
   <div class="sh"><div class="eyebrow">On the wire</div><h2>The pins, captured from the testbenches</h2>
-    <p>Each trace is a passing run of a real testbench: its pins dumped to a VCD, its fields decoded back from those pins by a small decoder written from the specification (<code>make -C docs/figures</code>). Pick a channel, or let the scope cycle through them.</p></div>
+    <p>Each trace is a passing run of a real testbench: its pins dumped to a VCD, its fields decoded back from those pins by a small decoder written from the specification (<code>make -C docs/figures</code>). Pick a capture.</p></div>
   <div class="scope" id="scope">
     <div class="scope-top">
-      <div class="scope-brand"><span class="live"></span><b>PBE</b> · 60 MHz · testbench capture</div>
+      <div class="scope-brand">Testbench captures · 60 MHz · <a id="scopefull" href="#" target="_blank" rel="noopener">full size ↗</a></div>
       <div class="keys" role="group" aria-label="Choose a capture">{{SCOPE_KEYS}}</div>
     </div>
-    <div class="screen" id="screen"><div class="view"><img id="scopeimg" alt="" decoding="async"></div><div class="beam"></div></div>
-    <div class="scope-read"><span><b id="scopetitle"></b> <span id="scopecap"></span></span><a id="scopefull" href="#" target="_blank" rel="noopener">full size ↗</a></div>
-    <div class="scope-hint" id="scopehint">Auto-cycling · hover the screen to hold</div>
+    <div class="screen" id="screen"><div class="view"><img id="scopeimg" alt="" decoding="async"></div></div>
+
   </div>
   <script type="application/json" id="wdata">{{WDATA}}</script>
 </div></section>
@@ -443,92 +398,61 @@ document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () =>
   document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-selected', x === t));
   document.querySelectorAll('.fig').forEach(f => f.hidden = f.id !== t.dataset.fig);
 }));
-// ---- protocol chips: filters dim, the readout follows the cursor, tiles magnify near it ----
+// ---- protocol tiles: filters dim the others, a tile with a capture opens it, tiles magnify near the cursor ----
 (function () {
   const chips = [...document.querySelectorAll('.ptile')];
   const P = JSON.parse(document.getElementById('pdata').textContent);
-  const $ = id => document.getElementById(id);
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
-  let pinned = null;
-  function show(i) {
-    const p = P[i];
-    $('rnum').textContent = String(p.n).padStart(2, '0') + (p.blind ? ' · blind' : '');
-    $('rname').innerHTML = p.name;
-    $('rghost').hidden = true;
-    $('rsize').hidden = false; $('rsize').innerHTML = p.size;
-    $('rgroup').hidden = false; $('rgroup').innerHTML = '<b class="' + p.group + '-t">' + p.glabel + '</b> · ' + p.gdesc;
-    $('rtest').hidden = false; $('rtest').innerHTML = p.tested;
-    $('rlive').hidden = !p.wave; $('rlive').dataset.w = p.wave;
-  }
   chips.forEach(c => {
-    c.addEventListener('mouseenter', () => { if (pinned === null) show(+c.dataset.i); });
-    c.addEventListener('focus', () => show(+c.dataset.i));
-    c.addEventListener('click', () => {
-      const i = +c.dataset.i;
-      pinned = pinned === i ? null : i;
-      chips.forEach(x => x.classList.toggle('sel', +x.dataset.i === pinned));
-      show(i);
-      $('readout').classList.toggle('open', pinned !== null);
-    });
+    const p = P[+c.dataset.i];
+    if (p.wave) {
+      c.classList.add('haswave');
+      c.title = 'Show its capture';
+      c.addEventListener('click', () => window.pbeScope && window.pbeScope.select(p.wave, true));
+    } else c.tabIndex = -1;
   });
   document.querySelectorAll('.filters button').forEach(b => b.addEventListener('click', () => {
     document.querySelectorAll('.filters button').forEach(x => x.setAttribute('aria-pressed', x === b));
     chips.forEach(c => c.classList.toggle('off', b.dataset.f !== 'all' && c.dataset.group !== b.dataset.f));
   }));
-  $('rclose').addEventListener('click', () => { $('readout').classList.remove('open'); pinned = null; chips.forEach(x => x.classList.remove('sel')); });
-  $('rlive').addEventListener('click', () => { $('readout').classList.remove('open'); window.pbeScope && window.pbeScope.select($('rlive').dataset.w, true); });
-  // dock-style magnification: tiles swell with nearness to the cursor
-  if (reduce || !finePointer) return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
   const grid = document.getElementById('chips');
   let raf = 0, mx = 0, my = 0, inside = false;
   function frame() {
     raf = 0;
     chips.forEach(c => {
-      if (!inside) { c.style.setProperty('--s', 1); c.classList.remove('near'); return; }
+      if (!inside || c.classList.contains('off')) { c.style.setProperty('--s', 1); c.classList.remove('near'); return; }
       const r = c.getBoundingClientRect();
       const d = Math.hypot(mx - (r.left + r.width / 2), my - (r.top + r.height / 2));
-      const k = Math.max(0, 1 - d / 210);
-      c.style.setProperty('--s', c.classList.contains('off') ? .94 : (1 + .17 * k * k).toFixed(3));
-      c.classList.toggle('near', d < 70 && !c.classList.contains('off'));
+      const k = Math.max(0, 1 - d / 180);
+      c.style.setProperty('--s', (1 + .08 * k * k).toFixed(3));
+      c.classList.toggle('near', d < 60);
     });
   }
   grid.addEventListener('pointermove', e => { mx = e.clientX; my = e.clientY; inside = true; if (!raf) raf = requestAnimationFrame(frame); });
   grid.addEventListener('pointerleave', () => { inside = false; if (!raf) raf = requestAnimationFrame(frame); });
 })();
 
-// ---- the oscilloscope: one capture at a time, drawn by a sweeping beam ----
+// ---- the waveform viewer: one capture at a time ----
 (function () {
   const W = JSON.parse(document.getElementById('wdata').textContent);
   const keys = [...document.querySelectorAll('.key')];
-  const scr = document.getElementById('screen'), img = document.getElementById('scopeimg');
+  const img = document.getElementById('scopeimg');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const order = keys.map(k => k.dataset.w);
-  let cur = -1, timer = 0, hold = false, user = false, visible = false;
-  function select(w, fromUser) {
-    const i = order.indexOf(w); if (i < 0) return;
-    cur = i; const d = W[w];
+  function show(w) {
+    const d = W[w];
     keys.forEach(k => k.setAttribute('aria-pressed', k.dataset.w === w));
     img.src = d.src; img.alt = d.title + ': ' + d.cap;
-    document.getElementById('scopetitle').textContent = d.title + '.';
-    document.getElementById('scopecap').textContent = d.cap;
     document.getElementById('scopefull').href = d.src;
-    if (!reduce) { scr.classList.remove('sweeping'); void scr.offsetWidth; scr.classList.add('sweeping'); }
-    if (fromUser) {
-      user = true; document.getElementById('scopehint').textContent = 'Paused on your pick · press a channel to switch';
-      document.getElementById('scope').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
-    }
+  }
+  function select(w, scroll) {
+    if (!W[w]) return;
+    if (reduce) show(w);
+    else { img.classList.add('fading'); setTimeout(() => { show(w); img.onload = () => img.classList.remove('fading'); setTimeout(() => img.classList.remove('fading'), 400); }, 180); }
+    if (scroll) document.getElementById('scope').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
   }
   window.pbeScope = { select };
-  keys.forEach(k => k.addEventListener('click', () => select(k.dataset.w, false) || (user = true,
-    document.getElementById('scopehint').textContent = 'Paused on your pick · press a channel to switch')));
-  scr.addEventListener('mouseenter', () => hold = true);
-  scr.addEventListener('mouseleave', () => hold = false);
-  select(order[0], false);
-  if (reduce) { document.getElementById('scopehint').textContent = ''; return; }
-  if ('IntersectionObserver' in window)
-    new IntersectionObserver(es => es.forEach(e => visible = e.isIntersecting), { threshold: .35 }).observe(scr);
-  timer = setInterval(() => { if (visible && !hold && !user) select(order[(cur + 1) % order.length], false); }, 9000);
+  keys.forEach(k => k.addEventListener('click', () => select(k.dataset.w, false)));
+  show(keys[0].dataset.w);
 })();
 
 // waveform strip: the same bits ("PBE" as UART frames: start, 8 data bits LSB first, stop)
@@ -584,7 +508,7 @@ document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () =>
 // sections fade up as they come into view
 (function () {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
-  const els = document.querySelectorAll('section .sh, .card, .layer, .callout, .scope, .readout');
+  const els = document.querySelectorAll('section .sh, .card, .layer, .callout, .scope');
   els.forEach(el => el.classList.add('reveal'));
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
   els.forEach(el => io.observe(el));

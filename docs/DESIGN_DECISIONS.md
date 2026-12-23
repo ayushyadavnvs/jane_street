@@ -4532,7 +4532,7 @@ violation.
 **Alternatives.** Changing the flow now (rejected by the freeze); constraining the SRAM inputs with
 `set_max_transition` in the SDC (the same repair would be needed to meet it).
 
-## D148. Website: the protocols as package tiles with a readout, the waveforms as an oscilloscope
+## D148. Website: the protocols as package tiles, the waveforms in one viewer — **Changed (owner, 23 December: simpler)**
 
 **Decision.** Two sections of the website (D105, D131, D142) change form; their content is still
 generated from the repository by `site/build.py`.
@@ -4559,3 +4559,10 @@ generated from the repository by `site/build.py`.
 - Motion respects `prefers-reduced-motion` (no magnification, sweep, trace scrolling or auto-cycle);
   checked with Playwright at 1280 px and on an iPhone 13 profile: no console errors, no page
   overflow, the readout and the scope link work by mouse and by touch.
+
+- **Changed (owner, 23 December).** The first version was judged cluttered. Now: no readout
+  panel (the tiles fill the width, 7 columns at 1280 px; a tile with a capture shows "▶ capture"
+  and opens it on click); the magnification is gentler (up to 1.08x). The viewer has no CRT
+  effects (scanlines, vignette, blinking dot, sweeping beam), no auto-cycling and no colour
+  inversion: the capture is shown as drawn, on white, under a tab bar, with a short fade between
+  captures and no repeated caption (the figure carries its own title and notes).

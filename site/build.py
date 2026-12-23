@@ -75,7 +75,7 @@ WAVES = [
      "One frame: 16 bits at 600 kbit/s with the checksum from the CRC unit, a program written with no RTL change."),
 ]
 
-# Which capture shows each protocol (by its number in README.md), for the grid's "on the scope" link.
+# Which capture shows each protocol (by its number in README.md): its tile opens that capture.
 PROTO_WAVE = {1: "dual", 2: "i2cspi", 4: "i2cspi", 10: "usb", 11: "canarb", 19: "eth", 26: "dshot"}
 
 # The signal style of each protocol, for the small trace on its tile:
@@ -257,7 +257,8 @@ def main():
             f'<span class="cn">{n:02d}{"<i>blind</i>" if n in BLIND else ""}</span>'
             f'<span class="cname">{html.escape(short)}</span>'
             f'{tile_trace(SIGNAL.get(n, "async"), seed)}'
-            f'<span class="cw">{total if total else "shared"}<small>{" w" if total else ""}</small></span></button>')
+            f'<span class="cw"><span>{total if total else "shared"}<small>{" words" if total else ""}</small></span>'
+            f'{"<span class=scopeln>▶ capture</span>" if n in PROTO_WAVE else ""}</span></button>')
         pdata.append({"n": n, "name": md_inline(name), "group": g, "glabel": GROUP_LABEL[g][0],
                       "gdesc": GROUP_LABEL[g][1], "size": size, "tested": md_inline(tested),
                       "blind": n in BLIND, "wave": PROTO_WAVE.get(n, "")})
