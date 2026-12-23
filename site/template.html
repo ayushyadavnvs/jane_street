@@ -423,9 +423,9 @@ document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () =>
       if (!inside || c.classList.contains('off')) { c.style.setProperty('--s', 1); c.classList.remove('near'); return; }
       const r = c.getBoundingClientRect();
       const d = Math.hypot(mx - (r.left + r.width / 2), my - (r.top + r.height / 2));
-      const k = Math.max(0, 1 - d / 180);
-      c.style.setProperty('--s', (1 + .08 * k * k).toFixed(3));
-      c.classList.toggle('near', d < 60);
+      const k = Math.max(0, 1 - d / 210);
+      c.style.setProperty('--s', (1 + .17 * k * k).toFixed(3));
+      c.classList.toggle('near', d < 70);
     });
   }
   grid.addEventListener('pointermove', e => { mx = e.clientX; my = e.clientY; inside = true; if (!raf) raf = requestAnimationFrame(frame); });
